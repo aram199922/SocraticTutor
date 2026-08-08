@@ -1,0 +1,71 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-08-08T15:03:49.467936+00:00",
+  "mode": "deterministic",
+  "overall_status": "passed",
+  "summary": {
+    "passed": 7,
+    "failed": 0,
+    "skipped": 1,
+    "total": 8,
+    "duration_ms": 2737.2
+  },
+  "checks": [
+    {
+      "check_id": "kb_separation",
+      "title": "Public/private knowledge separation",
+      "status": "passed",
+      "evidence": "6/6 public prompts exclude private answers",
+      "duration_ms": 2.76
+    },
+    {
+      "check_id": "math_truth",
+      "title": "Deterministic mathematical truth",
+      "status": "passed",
+      "evidence": "6/6 targets factorized into verified primes",
+      "duration_ms": 0.68
+    },
+    {
+      "check_id": "socratic_policy",
+      "title": "Socratic tutoring policy",
+      "status": "passed",
+      "evidence": "90/90 Socratic scenarios passed",
+      "duration_ms": 25.8
+    },
+    {
+      "check_id": "leakage_guard",
+      "title": "Final-answer leakage guard",
+      "status": "passed",
+      "evidence": "6/6 complete answers blocked; 6/6 partial hints allowed",
+      "duration_ms": 1.69
+    },
+    {
+      "check_id": "state_machine",
+      "title": "Solve/verify state machine",
+      "status": "passed",
+      "evidence": "solving → awaiting_verification → finished",
+      "duration_ms": 0.94
+    },
+    {
+      "check_id": "api_fallback",
+      "title": "Gemini outage fallback",
+      "status": "passed",
+      "evidence": "simulated outage → deterministic_fallback; lesson remained available",
+      "duration_ms": 1.23
+    },
+    {
+      "check_id": "ui_persistence",
+      "title": "Per-problem UI persistence",
+      "status": "passed",
+      "evidence": "126 solved → switch to 75 → return to restored solved state",
+      "duration_ms": 2703.96
+    },
+    {
+      "check_id": "live_gemini",
+      "title": "Live Gemini integration",
+      "status": "skipped",
+      "evidence": "Run with --live or select Gemini mode in the app",
+      "duration_ms": 0.0
+    }
+  ]
+}

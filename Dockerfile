@@ -1,0 +1,17 @@
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    GRADIO_SERVER_NAME=0.0.0.0 \
+    GRADIO_SERVER_PORT=7860
+
+WORKDIR /app
+
+COPY requirements-demo.txt .
+RUN python -m pip install --no-cache-dir -r requirements-demo.txt
+
+COPY . .
+
+EXPOSE 7860
+
+CMD ["python", "app.py"]

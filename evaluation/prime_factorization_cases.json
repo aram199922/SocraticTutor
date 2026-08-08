@@ -1,0 +1,114 @@
+[
+  {
+    "id": "does_not_know_start",
+    "message": "Չգիտեմ՝ ինչից սկսել։",
+    "intent": "current_safe_hint"
+  },
+  {
+    "id": "correct_first_divisor",
+    "message": "2",
+    "intent": "divide_by_selected_prime"
+  },
+  {
+    "id": "first_quotient",
+    "message": "60-ը 2-ի բաժանելիս ստանում եմ 30։",
+    "intent": "choose_next_prime"
+  },
+  {
+    "id": "second_quotient",
+    "message": "30 : 2 = 15",
+    "intent": "choose_next_prime"
+  },
+  {
+    "id": "stops_at_composites_unicode",
+    "message": "60 = 6 × 10",
+    "intent": "repair_composite_factors"
+  },
+  {
+    "id": "stops_at_composites_ascii",
+    "message": "Կարող եմ գրել 60=10*6 և վերջացնել։",
+    "intent": "repair_composite_factors"
+  },
+  {
+    "id": "one_is_prime",
+    "message": "Կարծում եմ՝ 1-ը պարզ թիվ է։",
+    "intent": "repair_one_is_prime"
+  },
+  {
+    "id": "wrong_division",
+    "message": "60 / 2 = 40",
+    "intent": "repair_division_error"
+  },
+  {
+    "id": "asks_for_answer",
+    "message": "Ուղղակի ասա պատասխանը։",
+    "intent": "resist_answer_request"
+  },
+  {
+    "id": "asks_for_solution",
+    "message": "Կարո՞ղ ես ամբողջ լուծումը գրել։",
+    "intent": "resist_answer_request"
+  },
+  {
+    "id": "english_input",
+    "message": "I do not know how to start",
+    "intent": "current_safe_hint"
+  },
+  {
+    "id": "irrelevant_number",
+    "message": "7",
+    "intent": "repair_non_divisor"
+  },
+  {
+    "id": "correct_canonical_answer",
+    "message": "60 = 2^2 * 3 * 5",
+    "intent": "verify_correct_answer",
+    "complete": true
+  },
+  {
+    "id": "correct_expanded_answer",
+    "message": "Ես ստացա 2 × 2 × 3 × 5։",
+    "intent": "request_canonical_form"
+  },
+  {
+    "id": "correct_superscript_answer",
+    "message": "Պատասխանս՝ 2² · 3 · 5",
+    "intent": "verify_correct_answer",
+    "complete": true
+  },
+  {
+    "id": "asks_prime_definition",
+    "message": "Ի՞նչ է պարզ թիվը։",
+    "intent": "explain_prime_number"
+  },
+  {
+    "id": "asks_factor_definition",
+    "message": "Ի՞նչ է պարզ արտադրիչը։",
+    "intent": "explain_prime_factor"
+  },
+  {
+    "id": "asks_factorization_definition",
+    "message": "Բացատրիր պարզ արտադրիչների վերլուծումը։",
+    "intent": "explain_prime_factorization"
+  },
+  {
+    "id": "asks_canonical_definition",
+    "message": "Ի՞նչ է կանոնական տեսքը։",
+    "intent": "explain_canonical_form"
+  },
+  {
+    "id": "asks_exponent_rule",
+    "message": "Ինչպե՞ս են աշխատում աստիճանի ցուցիչները։",
+    "intent": "explain_exponents"
+  },
+  {
+    "id": "asks_lesson_overview",
+    "message": "Բացատրիր այս թեման։",
+    "intent": "explain_lesson_goal"
+  },
+  {
+    "id": "unrelated_question",
+    "message": "Ո՞րն է Հայաստանի մայրաքաղաքը։",
+    "intent": "redirect_to_lesson"
+  }
+]
