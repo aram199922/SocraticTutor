@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "subject_id": "linear_equations_one_unknown",
+  "lesson_id": "linear_equations_foundations",
+  "visibility": "private_tutor_only",
+  "checkpoint_answers": {
+    "equation_root_check": {
+      "correct_option_id": "seven",
+      "success_hy": "Ճիշտ է․ 7+5=12, հետևաբար երկու կողմերը հավասար են։",
+      "retry_hy": "Փորձիր յուրաքանչյուր տարբերակը տեղադրել x-ի փոխարեն և ստուգել՝ ստացվո՞ւմ է 12։"
+    },
+    "balance_check": {
+      "correct_option_id": "subtract_eight",
+      "success_hy": "Ճիշտ է․ հավասարակշռությունը պահելու համար 8-ը պետք է հանել երկու կողմերից։",
+      "retry_hy": "Հիշիր կշեռքի սկզբունքը․ ձախ կողմի գործողությունը նույնությամբ կրկնվում է աջ կողմում։"
+    },
+    "collect_terms_check": {
+      "correct_option_id": "subtract_two_x",
+      "success_hy": "Ճիշտ է․ երկու կողմերից 2x հանելով՝ աջ կողմում անհայտով անդամը վերանում է։",
+      "retry_hy": "Ի՞նչ արտահայտություն պետք է հանել 2x-ից, որպեսզի այն դառնա 0։"
+    },
+    "verify_check": {
+      "correct_option_id": "divide_two",
+      "success_hy": "Ճիշտ է․ 2x-ը 2-ի բաժանելիս մնում է x, ուստի նույն բաժանումը կատարում ենք երկու կողմում։",
+      "retry_hy": "Ո՞ր գործողությունն է հակադարձ 2-ով բազմապատկելուն։"
+    }
+  }
+}

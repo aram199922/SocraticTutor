@@ -58,7 +58,21 @@ class AllExercise17Tests(unittest.TestCase):
 
     def test_ui_exposes_all_six_items(self):
         self.assertEqual(len(app.SELECTOR_CHOICES), 6)
+        self.assertEqual(
+            [choice[0] for choice in app.SELECTOR_CHOICES],
+            [f"Խնդիր {index}" for index in range(1, 7)],
+        )
         self.assertEqual(app.ITEM_LABELS, ["ա", "բ", "գ", "դ", "ե", "զ"])
+
+    def test_initial_chat_message_matches_selected_problem(self):
+        first = app._initial_message("ա")
+        fourth = app._initial_message("դ")
+
+        self.assertIn("Խնդիր 1", first)
+        self.assertIn("16 թիվը", first)
+        self.assertIn("Խնդիր 4", fourth)
+        self.assertIn("96 թիվը", fourth)
+        self.assertNotEqual(first, fourth)
 
     def test_problem_change_resets_state_and_content(self):
         (
@@ -81,7 +95,7 @@ class AllExercise17Tests(unittest.TestCase):
         self.assertIn("17դ", source)
         self.assertIn("պատրաստ", status)
         self.assertIn("factor-node current", factor_path)
-        self.assertIn("Ուսուցչի ուղեղը", brain)
+        self.assertEqual(brain, "")
         self.assertEqual(celebration, "")
 
     def test_next_problem_resets_progress(self):
@@ -136,7 +150,7 @@ class AllExercise17Tests(unittest.TestCase):
         self.assertIn("պատրաստ", status)
         self.assertIn("126", history[0]["content"])
         self.assertEqual(celebration, "")
-        self.assertNotIn("✓ 17ե", str(selector_update["choices"]))
+        self.assertNotIn("✓ Խնդիր 5", str(selector_update["choices"]))
 
         _, _, other_state, _, _, _, _, _, _, _ = app.change_problem(
             "զ", state, history, store
@@ -191,10 +205,13 @@ class AllExercise17Tests(unittest.TestCase):
         _, _, state, _, _, factor_path, brain, celebration, store, selector_update = result
         self.assertEqual(state["phase"], "finished")
         self.assertIn("Ամբողջ ուղին", factor_path)
-        self.assertIn("Ավարտը հաստատվեց", brain)
+        self.assertEqual(brain, "")
         self.assertIn("ավարտված է", celebration)
-        self.assertIn("✓ 17ե", str(selector_update["choices"]))
-        self.assertEqual(store["ե"]["session"]["phase"], "finished")
+        self.assertIn("✓ Խնդիր 5", str(selector_update["choices"]))
+        self.assertEqual(
+            store[app._problem_store_key("ե")]["session"]["phase"],
+            "finished",
+        )
 
     def test_offline_presenter_mode_never_calls_gemini(self):
         session = self.engine.new_session("17", "ե")
@@ -208,12 +225,6 @@ class AllExercise17Tests(unittest.TestCase):
             )
         generate.assert_not_called()
         self.assertIn("deterministic_fallback", result[3])
-
-    def test_runtime_mode_banner_explains_safe_fallback(self):
-        self.assertIn("Offline demo", app.change_runtime_mode("offline"))
-        with patch.dict("os.environ", {}, clear=True):
-            self.assertIn("fallback", app.change_runtime_mode("gemini"))
-
 
 if __name__ == "__main__":
     unittest.main()

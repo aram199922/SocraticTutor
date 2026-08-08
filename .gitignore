@@ -8,6 +8,9 @@ __pycache__/
 .pytest_cache/
 .DS_Store
 *.log
-algebra_7.pdf
+*.pdf
+*.png
+*.jpg
+*.jpeg
 .agents/
 .codex/

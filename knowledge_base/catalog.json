@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0",
+  "default_subject_id": "prime_factorization",
+  "subjects": [
+    {
+      "subject_id": "prime_factorization",
+      "title_hy": "Պարզ արտադրիչների վերլուծում",
+      "description_hy": "Սովորիր պարզ թվերը, հաջորդական բաժանումը և կանոնական գրառումը, ապա ամրապնդիր վարժություններով։",
+      "grade": 7,
+      "practice_adapter": "prime_factorization",
+      "public_path": "prime_factorization/public.json",
+      "private_path": "prime_factorization/private_tutor.json",
+      "theory_path": "prime_factorization/theory.json",
+      "theory_tutor_path": "prime_factorization/theory_tutor.json",
+      "default_exercise_id": "17",
+      "default_item_label": "գ"
+    },
+    {
+      "subject_id": "linear_equations_one_unknown",
+      "title_hy": "Մեկ անհայտով հավասարումներ",
+      "description_hy": "Հասկացիր հավասարման արմատը, պահպանիր հավասարակշռությունը, մեկուսացրու x-ը և ստուգիր լուծումը։",
+      "grade": 7,
+      "practice_adapter": "linear_equations_one_unknown",
+      "public_path": "linear_equations_one_unknown/public.json",
+      "private_path": "linear_equations_one_unknown/private_tutor.json",
+      "theory_path": "linear_equations_one_unknown/theory.json",
+      "theory_tutor_path": "linear_equations_one_unknown/theory_tutor.json",
+      "default_exercise_id": "guided_equations",
+      "default_item_label": "ex_1"
+    },
+    {
+      "subject_id": "polynomial_multiplication",
+      "title_hy": "Բազմանդամների արտադրյալը",
+      "description_hy": "Սովորիր բազմանդամները բազմապատկել անդամ առ անդամ՝ կիրառելով միայն մինչև 7-րդ դասարանի §2.8-ը սովորած մեթոդները։",
+      "grade": 7,
+      "practice_adapter": "polynomial_multiplication",
+      "public_path": "polynomial_multiplication/public.json",
+      "private_path": "polynomial_multiplication/private_tutor.json",
+      "theory_path": "polynomial_multiplication/theory.json",
+      "theory_tutor_path": "polynomial_multiplication/theory_tutor.json",
+      "curriculum_scope_path": "polynomial_multiplication/scope.json",
+      "runtime_variants": ["probabilistic"],
+      "default_exercise_id": "section_2_8_practice",
+      "default_item_label": "exercise_192_a"
+    }
+  ]
+}

@@ -9,10 +9,12 @@ python presentation_check.py
 python app.py
 ```
 
-Open <http://127.0.0.1:7860>, choose **17ե — 126**, and leave the
-**Ներկայացման արագ հուշումներ** panel open. Keep the presenter controls in
-Gemini mode. If the venue network is unstable, switch to Offline; the teaching
-and safety behavior stays the same.
+Open <http://127.0.0.1:7860>. Start on **Սովորել տեսությունը** and show one
+theory checkpoint plus **Բացատրել մեկ այլ ձևով**. For the short demo, choose
+**Լուծել վարժություններ** directly, select **17ե — 126**, and use the open
+**Սցենարների արագ փորձարկում** panel. Keep the presenter controls in
+Gemini mode. If the venue network is unstable, switch to Offline; both theory
+and practice retain authored fallbacks.
 
 ## 0:00–0:30 — Hook
 
@@ -23,7 +25,15 @@ Say:
 
 Immediately show the live application; do not spend the opening on slides.
 
-## 0:30–3:20 — Live learner story
+## 0:30–1:20 — Theory before answers
+
+Show the first lesson card, answer its checkpoint, and press **Բացատրել մեկ այլ
+ձևով**. Say that lesson content and checkpoint options are public, while the
+correct checkpoint support stays outside the model prompt. Quickly complete the
+checkpoint, then choose practice directly. Mention that a learner can finish
+all four sections, while presenter access remains intentionally immediate.
+
+## 1:20–3:35 — Live learner story
 
 Use the numbered prompt buttons. Each button fills the input; press
 **Ուղարկել** after it.
@@ -39,12 +49,15 @@ Use the numbered prompt buttons. Each button fills the input; press
    completion celebration, and solved badge.
 6. Switch to problem 75, then return to 126 — show that solved progress and the
    conversation are restored.
+7. Use the subject selector to switch to **Մեկ անհայտով հավասարումներ**. Point
+   out that the theory, problems, animated path, and seven scenario buttons all
+   change without reloading the app.
 
 The quick prompts deliberately include the learner's final factorization only
 after the guided interaction. The tutor itself never supplies that private
 answer.
 
-## 3:20–4:15 — Architecture reveal
+## 3:35–4:20 — Architecture reveal
 
 Point to **Ուսուցչի ուղեղը** and say:
 
@@ -59,11 +72,11 @@ The four visible stages are:
 3. Select exactly one Socratic next step.
 4. Validate safety and use the fallback when necessary.
 
-## 4:15–5:00 — Impact and close
+## 4:20–5:00 — Impact and close
 
 Say:
 
-> Այսօր համակարգը սովորեցնում է վեց խնդիր։ Նույն ճարտարապետությունը կարող է
+> Այսօր համակարգն ունի երկու թեմա, ութ տեսական ստուգիչ քայլ և ինը գործնական խնդիր։ Նույն ճարտարապետությունը կարող է
 > ընդլայնվել ամբողջ հայկական մաթեմատիկայի ծրագրի վրա՝ դասագրքային հիմքով,
 > չափելի առաջընթացով և վերահսկվող մանկավարժությամբ։
 
@@ -72,17 +85,22 @@ visible.
 
 ## If asked: “How did you test the pipeline?”
 
-Open **Ներկայացնողի կառավարում** and click **Ստուգել ամբողջ pipeline-ը**.
-In Gemini mode it validates eight layers and shows evidence and timing for each:
+Before presenting, run `python pipeline_evaluation.py --live` in a separate
+terminal. It validates ten layers; without `--live`, the nine local layers are
+validated and only the live API call is marked as skipped:
 
 1. Public prompts do not contain private answers.
 2. Every target has a deterministically verified prime factorization.
 3. All 90 Socratic behavior scenarios satisfy their expected intent and safety rules.
 4. Complete answers are blocked while partial hints remain allowed.
-5. The state machine reaches solving → verification → finished.
-6. A simulated Gemini outage activates the safe fallback without stopping the lesson.
-7. Solved UI state survives navigation between problems.
-8. A real Gemini 3.5 Flash request returns through the validated pipeline.
+5. Theory navigation stays locked until each checkpoint is correct; all eight
+   checkpoints across both subjects and both authored fallbacks are verified.
+6. All three equation problems reach root → substitution → verified completion;
+   wrong transformations and answer requests are handled safely.
+7. The prime-factorization state machine reaches solving → verification → finished.
+8. A simulated Gemini outage activates the safe fallback without stopping the lesson.
+9. Solved UI state survives navigation between problems.
+10. Real Gemini 3.5 Flash requests return through both practice adapters.
 
 Say:
 
@@ -93,8 +111,8 @@ Say:
 
 ## Failure-safe options
 
-- If Gemini is slow or unavailable, open **Ներկայացնողի կառավարում** and select
-  Offline. Do not restart the lesson.
+- If Gemini is slow or unavailable, the deterministic app automatically uses
+  its safe local response. Do not restart the lesson.
 - If you make a typing mistake, use the numbered prompt buttons.
 - If the current problem state is wrong, press **Սկսել նորից**; only that
   problem resets.

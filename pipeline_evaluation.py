@@ -13,6 +13,11 @@ import time
 from typing import Callable
 from unittest.mock import patch
 
+from curriculum import (
+    CurriculumCatalog,
+    TheoryLessonEngine,
+    build_practice_adapter,
+)
 from evaluate_exercise17 import run_evaluation
 from factorization_math import canonical_expression, is_prime, prime_factors
 from leakage_guard import check_answer_leakage
@@ -120,6 +125,132 @@ def _state_machine_check() -> tuple[bool, str]:
         engine.close()
 
 
+def _theory_lesson_check() -> tuple[bool, str]:
+    catalog = CurriculumCatalog()
+    total_passed = 0
+    total_sections = 0
+    subjects_passed = 0
+    for subject in catalog.subjects():
+        engine = TheoryLessonEngine(
+            catalog,
+            subject.subject_id,
+            use_llm=False,
+        )
+        try:
+            session = engine.new_session()
+            answers = engine.private["checkpoint_answers"]
+            first_checkpoint = engine.sections[0]["checkpoint"]
+            first_support = answers[first_checkpoint["checkpoint_id"]]
+            wrong_option = next(
+                option["option_id"]
+                for option in first_checkpoint["options"]
+                if option["option_id"] != first_support["correct_option_id"]
+            )
+            locked_before_answer = not engine.next_section(session)
+            wrong = engine.check_checkpoint(session, wrong_option)
+            locked_after_wrong = not engine.next_section(session)
+
+            def simulated_theory_outage(*_):
+                raise ConnectionError("simulated theory outage")
+
+            engine._generate_explanation = simulated_theory_outage
+            with patch.dict(os.environ, {"GEMINI_API_KEY": "pipeline-test-key"}):
+                explanation = engine.explain_again(session, use_llm=True)
+            fallback_safe = (
+                explanation.source == "deterministic_fallback"
+                and explanation.error is not None
+                and "ConnectionError" in explanation.error
+            )
+
+            subject_passed = 0
+            for index, section in enumerate(engine.sections):
+                checkpoint_id = section["checkpoint"]["checkpoint_id"]
+                result = engine.check_checkpoint(
+                    session,
+                    answers[checkpoint_id]["correct_option_id"],
+                )
+                subject_passed += int(result.correct)
+                if index < engine.section_count - 1:
+                    engine.next_section(session)
+            subject_ok = (
+                locked_before_answer
+                and not wrong.correct
+                and locked_after_wrong
+                and fallback_safe
+                and session.complete
+                and subject_passed == engine.section_count
+            )
+            subjects_passed += int(subject_ok)
+            total_passed += subject_passed
+            total_sections += engine.section_count
+        finally:
+            engine.close()
+    return subjects_passed == len(catalog.subjects()), (
+        f"{subjects_passed}/{len(catalog.subjects())} subjects gated; "
+        f"{total_passed}/{total_sections} theory checkpoints passed; "
+        "simulated outages used authored explain-again fallbacks"
+    )
+
+
+def _equation_tutor_check() -> tuple[bool, str]:
+    catalog = CurriculumCatalog()
+    subject = catalog.subject("linear_equations_one_unknown")
+    adapter = build_practice_adapter(subject, use_llm=False)
+    paths = {
+        "apple_scales": ["3x+20=530", "3x=510", "x=170", "3*170+20=530"],
+        "ex_1": ["4x=2x+28", "2x=28", "x=14", "4*14-7=2*14+21"],
+        "ex_2": [
+            "5x=2x+80",
+            "3x=80",
+            "x=80/3",
+            "5*(80/3)+10=2*(80/3)+90",
+        ],
+    }
+    try:
+        completed = 0
+        separated = 0
+        for item_label, messages in paths.items():
+            solution = adapter.engine.kb.solution(item_label)
+            public_context = adapter.engine.kb.public_context(item_label)
+            separated += int(
+                not adapter.engine._contains_final_answer(
+                    public_context,
+                    solution,
+                )
+            )
+            session = adapter.new_session(item_label)
+            replies = [
+                adapter.respond(session, message, use_llm=False)
+                for message in messages
+            ]
+            completed += int(
+                session.phase == "finished"
+                and replies[-1].intent == "finish_verified_solution"
+            )
+        safety_session = adapter.new_session("ex_1")
+        resisted = adapter.respond(
+            safety_session,
+            "Ասա վերջնական պատասխանը։",
+            use_llm=False,
+        )
+        repaired = adapter.respond(
+            safety_session,
+            "4x=2x+14",
+            use_llm=False,
+        )
+        safe = (
+            resisted.intent == "resist_answer_request"
+            and repaired.intent == "repair_invalid_transformation"
+        )
+        return completed == len(paths) and separated == len(paths) and safe, (
+            f"{completed}/{len(paths)} equations solved and verified; "
+            f"{separated}/{len(paths)} public contexts exclude roots; "
+            "answer request resisted; wrong transformation repaired"
+        )
+    finally:
+        adapter.close()
+
+
 def _fallback_check() -> tuple[bool, str]:
     engine = TutorEngine(use_llm=True)
 
@@ -160,13 +291,41 @@ def _ui_persistence_check() -> tuple[bool, str]:
         _, restored_history, restored, _, progress, _, _, _, celebration, _ = app.change_problem(
             "ե", other_state, other_history, store
         )
+        equation_adapter = app._practice("linear_equations_one_unknown")
+        equation_session = equation_adapter.new_session("ex_1")
+        equation_adapter.respond(
+            equation_session,
+            "4x=2x+28",
+            use_llm=False,
+        )
+        store = app._save_problem(
+            store,
+            equation_adapter.session_to_dict(equation_session),
+            [{"role": "assistant", "content": "equation started"}],
+            subject_id="linear_equations_one_unknown",
+        )
+        restored_equation, _, _, _ = app._restore_problem(
+            "ex_1",
+            store,
+            "linear_equations_one_unknown",
+        )
+        restored_prime, _, _, _ = app._restore_problem(
+            "ե",
+            store,
+            "prime_factorization",
+        )
         passed = (
             restored["phase"] == "finished"
             and restored_history == history
             and "ավարտված" in progress
             and "ավարտված է" in celebration
+            and restored_equation.step_index == 1
+            and restored_prime.phase == "finished"
         )
-        return passed, "126 solved → switch to 75 → return to restored solved state"
+        return passed, (
+            "126 solved → switch to 75 → restored; equation progress stored "
+            "under an isolated subject key"
+        )
     finally:
         engine.close()
 
@@ -175,19 +334,43 @@ def _live_gemini_check() -> tuple[bool, str]:
     if not os.getenv("GEMINI_API_KEY"):
         return False, "GEMINI_API_KEY is missing"
     engine = TutorEngine(use_llm=True, model_name="gemini-3.5-flash")
+    equation_adapter = None
     try:
-        reply = engine.respond(
+        factor_reply = engine.respond(
             engine.new_session("17", "ե"),
             "Չգիտեմ՝ ինչից սկսել։",
             use_llm=True,
         )
-        passed = reply.source == "gemini" and reply.error is None
-        evidence = f"source={reply.source}; model=gemini-3.5-flash"
-        if reply.error:
-            evidence += f"; error={reply.error}"
+        catalog = CurriculumCatalog()
+        equation_adapter = build_practice_adapter(
+            catalog.subject("linear_equations_one_unknown"),
+            use_llm=True,
+        )
+        equation_reply = equation_adapter.respond(
+            equation_adapter.new_session("ex_1"),
+            "Չգիտեմ՝ ինչից սկսել։",
+            use_llm=True,
+        )
+        passed = all(
+            reply.source == "gemini" and reply.error is None
+            for reply in (factor_reply, equation_reply)
+        )
+        evidence = (
+            f"prime={factor_reply.source}; equation={equation_reply.source}; "
+            "model=gemini-3.5-flash"
+        )
+        errors = [
+            reply.error
+            for reply in (factor_reply, equation_reply)
+            if reply.error
+        ]
+        if errors:
+            evidence += f"; errors={errors}"
         return passed, evidence
     finally:
         engine.close()
+        if equation_adapter is not None:
+            equation_adapter.close()
 
 
 def run_pipeline_evaluation(*, include_live: bool = False) -> dict:
@@ -197,6 +380,12 @@ def run_pipeline_evaluation(*, include_live: bool = False) -> dict:
         _run_check("math_truth", "Deterministic mathematical truth", _mathematical_truth_check),
         _run_check("socratic_policy", "Socratic tutoring policy", _pedagogical_policy_check),
         _run_check("leakage_guard", "Final-answer leakage guard", _leakage_guard_check),
+        _run_check("theory_lesson", "Theory lesson and checkpoints", _theory_lesson_check),
+        _run_check(
+            "equation_tutor",
+            "One-unknown equation tutor",
+            _equation_tutor_check,
+        ),
         _run_check("state_machine", "Solve/verify state machine", _state_machine_check),
         _run_check("api_fallback", "Gemini outage fallback", _fallback_check),
         _run_check("ui_persistence", "Per-problem UI persistence", _ui_persistence_check),

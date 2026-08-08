@@ -1,0 +1,124 @@
+{
+  "schema_version": "1.0",
+  "unit_id": "algebra7_1_7_solving_equations_one_unknown",
+  "language": "hy",
+  "grade": 7,
+  "title_hy": "Մեկ անհայտով պարզագույն հավասարումների լուծում",
+  "source": {
+    "book": "Հանրահաշիվ 7",
+    "chapter": 1,
+    "section": "1.7",
+    "printed_pages": [27, 28, 29],
+    "pdf_pages": [27, 28, 29],
+    "curation_method": "manual_from_user_provided_textbook_pages"
+  },
+  "learning_objectives_hy": [
+    "Նկարագրված իրավիճակից կազմել մեկ անհայտով հավասարում։",
+    "Սահմանել հավասարումը, հավասարման արմատը և գծային հավասարումը։",
+    "Ստուգել՝ տրված թիվը հավասարման արմատ է, թե ոչ։",
+    "Կիրառել հավասարման երկու կողմում նույն գործողությունը կատարելու հատկությունը։",
+    "Լուծել a · x = b տեսքի բերվող մեկ անհայտով գծային հավասարումներ։"
+  ],
+  "vocabulary": [
+    {
+      "term_id": "equation",
+      "term_hy": "հավասարում",
+      "definition_hy": "Տառ պարունակող հավասարություն, որը փոփոխականի որոշ արժեքների դեպքում դառնում է ճիշտ թվային հավասարություն։"
+    },
+    {
+      "term_id": "equation_root",
+      "term_hy": "հավասարման լուծում (արմատ)",
+      "definition_hy": "Փոփոխականի այն արժեքը, որի դեպքում հավասարումը դառնում է ճիշտ հավասարություն։"
+    },
+    {
+      "term_id": "solve_equation",
+      "term_hy": "լուծել հավասարումը",
+      "definition_hy": "Գտնել հավասարման բոլոր հնարավոր արմատները կամ ցույց տալ, որ արմատ չկա։"
+    },
+    {
+      "term_id": "equivalent_equations",
+      "term_hy": "համարժեք հավասարումներ",
+      "definition_hy": "Հավասարումներ, որոնց արմատների բազմությունները նույնն են։"
+    },
+    {
+      "term_id": "linear_equation",
+      "term_hy": "գծային հավասարում",
+      "definition_hy": "Հավասարում, որը նույնական ձևափոխություններով բերվում է a · x = b տեսքի, որտեղ a-ն և b-ն տրված թվեր են։"
+    }
+  ],
+  "rules": [
+    {
+      "rule_id": "add_subtract_same_value",
+      "statement_hy": "Հավասարման երկու կողմին կարելի է գումարել կամ երկու կողմերից հանել միևնույն թիվը կամ տառային արտահայտությունը։"
+    },
+    {
+      "rule_id": "multiply_divide_nonzero",
+      "statement_hy": "Հավասարման երկու կողմը կարելի է բազմապատկել կամ բաժանել 0-ից տարբեր միևնույն թվով։"
+    },
+    {
+      "rule_id": "linear_equation_definition",
+      "statement_hy": "Գծային հավասարումը նույնական ձևափոխություններով բերվում է a · x = b տեսքի։",
+      "formula_latex": "a\\cdot x=b"
+    }
+  ],
+  "worked_examples": [
+    {
+      "example_id": "apple_scales_worked",
+      "source_printed_page": 27,
+      "prompt_hy": "Կշեռքի ձախ նժարին կա 3 միատեսակ խնձոր և 20 գրամանոց կշռաքար, իսկ աջ նժարին՝ 530 գրամանոց կշռաքար։ Գտնել մեկ խնձորի զանգվածը։",
+      "steps": [
+        {"text_hy": "Մեկ խնձորի զանգվածը նշանակում ենք x-ով։", "latex": "3x+20=530"},
+        {"text_hy": "Երկու կողմերից հանում ենք 20։", "latex": "3x=510"},
+        {"text_hy": "Երկու կողմը բաժանում ենք 3-ի։", "latex": "x=170"}
+      ]
+    },
+    {
+      "example_id": "equation_4x_worked",
+      "source_printed_page": 29,
+      "prompt_hy": "Լուծել 4x - 7 = 2x + 21 հավասարումը։",
+      "steps": [
+        {"text_hy": "Երկու կողմին գումարում ենք 7։", "latex": "4x=2x+28"},
+        {"text_hy": "Երկու կողմերից հանում ենք 2x։", "latex": "2x=28"},
+        {"text_hy": "Երկու կողմը բաժանում ենք 2-ի։", "latex": "x=14"}
+      ]
+    },
+    {
+      "example_id": "equation_5x_worked",
+      "source_printed_page": 29,
+      "prompt_hy": "Լուծել 5x + 10 = 2x + 90 հավասարումը։",
+      "steps": [
+        {"text_hy": "Երկու կողմերից հանում ենք 10։", "latex": "5x=2x+80"},
+        {"text_hy": "Երկու կողմերից հանում ենք 2x։", "latex": "3x=80"},
+        {"text_hy": "Երկու կողմը բաժանում ենք 3-ի։", "latex": "x=\\frac{80}{3}=26\\frac{2}{3}"}
+      ]
+    }
+  ],
+  "practice_set": {
+    "practice_set_id": "guided_equations",
+    "title_hy": "Մեկ անհայտով հավասարումներ",
+    "exercise_ids": ["apple_scales", "ex_1", "ex_2"]
+  },
+  "exercises": [
+    {
+      "exercise_id": "apple_scales",
+      "source_printed_page": 27,
+      "title_hy": "Խնձորների կշեռքը",
+      "instruction_hy": "Կշեռքի ձախ նժարին դրված է 3 միատեսակ խնձոր և 20 գրամանոց կշռաքար, իսկ աջ նժարին՝ 530 գրամանոց կշռաքար։ Կշեռքը հավասարակշռված է։ Կազմե՛ք հավասարումը և գտե՛ք մեկ խնձորի զանգվածը։",
+      "expression_latex": "3x+20=530"
+    },
+    {
+      "exercise_id": "ex_1",
+      "source_printed_page": 29,
+      "title_hy": "Հավասարում 1",
+      "instruction_hy": "Լուծե՛ք հավասարումը։",
+      "expression_latex": "4x-7=2x+21"
+    },
+    {
+      "exercise_id": "ex_2",
+      "source_printed_page": 29,
+      "title_hy": "Հավասարում 2",
+      "instruction_hy": "Լուծե՛ք հավասարումը։",
+      "expression_latex": "5x+10=2x+90"
+    }
+  ]
+}

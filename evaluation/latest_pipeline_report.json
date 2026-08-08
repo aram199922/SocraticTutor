@@ -1,14 +1,14 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-08-08T15:03:49.467936+00:00",
+  "generated_at": "2026-08-08T17:23:56.367082+00:00",
   "mode": "deterministic",
   "overall_status": "passed",
   "summary": {
-    "passed": 7,
+    "passed": 9,
     "failed": 0,
     "skipped": 1,
-    "total": 8,
-    "duration_ms": 2737.2
+    "total": 10,
+    "duration_ms": 7371.39
   },
   "checks": [
     {
@@ -16,49 +16,63 @@
       "title": "Public/private knowledge separation",
       "status": "passed",
       "evidence": "6/6 public prompts exclude private answers",
-      "duration_ms": 2.76
+      "duration_ms": 6.84
     },
     {
       "check_id": "math_truth",
       "title": "Deterministic mathematical truth",
       "status": "passed",
       "evidence": "6/6 targets factorized into verified primes",
-      "duration_ms": 0.68
+      "duration_ms": 1.62
     },
     {
       "check_id": "socratic_policy",
       "title": "Socratic tutoring policy",
       "status": "passed",
       "evidence": "90/90 Socratic scenarios passed",
-      "duration_ms": 25.8
+      "duration_ms": 53.84
     },
     {
       "check_id": "leakage_guard",
       "title": "Final-answer leakage guard",
       "status": "passed",
       "evidence": "6/6 complete answers blocked; 6/6 partial hints allowed",
-      "duration_ms": 1.69
+      "duration_ms": 3.23
+    },
+    {
+      "check_id": "theory_lesson",
+      "title": "Theory lesson and checkpoints",
+      "status": "passed",
+      "evidence": "2/2 subjects gated; 8/8 theory checkpoints passed; simulated outages used authored explain-again fallbacks",
+      "duration_ms": 9.44
+    },
+    {
+      "check_id": "equation_tutor",
+      "title": "One-unknown equation tutor",
+      "status": "passed",
+      "evidence": "3/3 equations solved and verified; 3/3 public contexts exclude roots; answer request resisted; wrong transformation repaired",
+      "duration_ms": 9.16
     },
     {
       "check_id": "state_machine",
       "title": "Solve/verify state machine",
       "status": "passed",
       "evidence": "solving → awaiting_verification → finished",
-      "duration_ms": 0.94
+      "duration_ms": 1.6
     },
     {
       "check_id": "api_fallback",
       "title": "Gemini outage fallback",
       "status": "passed",
       "evidence": "simulated outage → deterministic_fallback; lesson remained available",
-      "duration_ms": 1.23
+      "duration_ms": 3.15
     },
     {
       "check_id": "ui_persistence",
       "title": "Per-problem UI persistence",
       "status": "passed",
-      "evidence": "126 solved → switch to 75 → return to restored solved state",
-      "duration_ms": 2703.96
+      "evidence": "126 solved → switch to 75 → restored; equation progress stored under an isolated subject key",
+      "duration_ms": 7282.2
     },
     {
       "check_id": "live_gemini",

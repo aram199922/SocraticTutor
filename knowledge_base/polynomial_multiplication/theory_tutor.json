@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "subject_id": "polynomial_multiplication",
+  "lesson_id": "polynomial_multiplication_2_8",
+  "visibility": "private_tutor_only",
+  "checkpoint_answers": {
+    "pair_count_check": {
+      "correct_option_id": "four",
+      "success_hy": "Ճիշտ է․ առաջին փակագծի երկու անդամներից յուրաքանչյուրը զույգ է կազմում երկրորդի երկու անդամների հետ։",
+      "retry_hy": "Առաջին փակագծի յուրաքանչյուր անդամից երկու կապ պատկերացրու դեպի երկրորդ փակագիծը։"
+    },
+    "all_products_check": {
+      "correct_option_id": "x_and_five",
+      "success_hy": "Ճիշտ է․ 2-ը պետք է բազմապատկվի երկրորդ փակագծի և՛ x, և՛ 5 անդամներով։",
+      "retry_hy": "Կանոնը պահանջում է, որ յուրաքանչյուր անդամ հանդիպի մյուս փակագծի յուրաքանչյուր անդամին։"
+    },
+    "sign_check": {
+      "correct_option_id": "negative",
+      "success_hy": "Ճիշտ է․ բացասական և դրական թվերի արտադրյալը բացասական է։",
+      "retry_hy": "Հիշիր տարբեր նշաններով թվերի բազմապատկման կանոնը։"
+    },
+    "cancel_then_solve_check": {
+      "correct_option_id": "combine_to_linear",
+      "success_hy": "Ճիշտ է․ հակադիր x² անդամները կրճատվում են, և մնում է գծային հավասարում։",
+      "retry_hy": "Փնտրիր նույն տառային մասով, բայց հակադիր գործակիցներով անդամները։"
+    }
+  }
+}

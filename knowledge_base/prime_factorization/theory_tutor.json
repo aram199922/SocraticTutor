@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "subject_id": "prime_factorization",
+  "lesson_id": "prime_factorization_foundations",
+  "visibility": "private_tutor_only",
+  "checkpoint_answers": {
+    "prime_numbers_check": {
+      "correct_option_id": "eleven",
+      "success_hy": "Ճիշտ է․ 11-ն ունի միայն երկու բնական բաժանարար՝ 1-ը և 11-ը։",
+      "retry_hy": "Նորից հաշվի՛ր յուրաքանչյուր թվի բնական բաժանարարները։ Ո՞րն ունի ճիշտ երկու բաժանարար։"
+    },
+    "factorization_meaning_check": {
+      "correct_option_id": "two_three_three",
+      "success_hy": "Ճիշտ է․ 2-ը և 3-ը պարզ են, իսկ նրանց արտադրյալը 18 է։",
+      "retry_hy": "Ստուգիր՝ քո ընտրած գրառման բոլոր արտադրիչները պա՞րզ թվեր են։"
+    },
+    "repeated_division_check": {
+      "correct_option_id": "three",
+      "success_hy": "Ճիշտ է․ 45-ը 2-ի չի բաժանվում, իսկ 3-ի բաժանվում է անմնացորդ։",
+      "retry_hy": "Ստուգիր պարզ թվերը հերթով՝ 2, ապա 3։ Ո՞րն է առաջին անմնացորդ բաժանարարը։"
+    },
+    "canonical_and_verify_check": {
+      "correct_option_id": "two_power_three_five",
+      "success_hy": "Ճիշտ է․ 2-ը կրկնվում է երեք անգամ, իսկ 5-ը՝ մեկ անգամ։",
+      "retry_hy": "Հաշվիր՝ քանի անգամ է կրկնվում 2-ը և քանի անգամ՝ 5-ը։"
+    }
+  }
+}

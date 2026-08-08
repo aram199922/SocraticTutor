@@ -818,6 +818,7 @@ class TutorEngine:
 Մի՛ լուծիր խնդիրը և մի՛ գրիր վերջնական պատասխանը կամ ամբողջական
 պարզ արտադրիչների վերլուծումը։ Տուր առավելագույնը մեկ հիմնական հարց։
 Պատասխանը պահիր 1-2 կարճ նախադասության սահմանում։
+Պատասխանի վերջին նիշը պարտադիր թող լինի «։», «.» կամ «?»։
 Հետևիր տրված ուսուցողական մտադրությանը՝ առանց հաջորդ քայլերը բացահայտելու։
 """
         prompt = f"""
@@ -846,6 +847,7 @@ class TutorEngine:
             config=types.GenerateContentConfig(
                 system_instruction=system_instruction,
                 thinking_config=types.ThinkingConfig(thinking_level="low"),
+                temperature=0.2,
                 max_output_tokens=1024,
             ),
         )

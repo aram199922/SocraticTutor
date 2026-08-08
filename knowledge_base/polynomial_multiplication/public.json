@@ -1,0 +1,95 @@
+{
+  "schema_version": "1.0",
+  "unit_id": "algebra7_2_8_polynomial_multiplication",
+  "language": "hy",
+  "grade": 7,
+  "title_hy": "Բազմանդամների արտադրյալը",
+  "source": {
+    "book": "Հանրահաշիվ 7",
+    "chapter": 2,
+    "section": "2.8",
+    "printed_pages": [61, 62],
+    "pdf_pages": [62, 63],
+    "curation_method": "manual_from_algebra_7_pdf"
+  },
+  "learning_objectives_hy": [
+    "Բազմապատկել երկու բազմանդամ՝ գրելով անդամների բոլոր զույգ արտադրյալները։",
+    "Բերել ստացված միանդամները կատարյալ տեսքի և միավորել նման անդամները։",
+    "Բազմանդամների արտադրյալ պարունակող արտահայտությունը պարզեցնել։",
+    "Բացելուց և նման անդամները միավորելուց հետո լուծել ստացված գծային հավասարումը։"
+  ],
+  "vocabulary": [
+    {
+      "term_id": "polynomial_product",
+      "term_hy": "բազմանդամների արտադրյալ",
+      "definition_hy": "Արտահայտություն, որտեղ բազմապատկվում են երկու բազմանդամներ։"
+    },
+    {
+      "term_id": "term_by_term",
+      "term_hy": "անդամ առ անդամ բազմապատկում",
+      "definition_hy": "Առաջին բազմանդամի յուրաքանչյուր միանդամը երկրորդի յուրաքանչյուր միանդամով բազմապատկելու եղանակ։"
+    }
+  ],
+  "rules": [
+    {
+      "rule_id": "polynomial_term_by_term",
+      "statement_hy": "Երկու բազմանդամ բազմապատկելու համար առաջին բազմանդամի յուրաքանչյուր միանդամը բազմապատկում ենք երկրորդի յուրաքանչյուր միանդամով և վերցնում ստացված արտադրյալների հանրահաշվական գումարը։",
+      "formula_latex": "(a+b)(c+d)=ac+ad+bc+bd"
+    },
+    {
+      "rule_id": "combine_like_terms",
+      "statement_hy": "Բոլոր զույգ արտադրյալները գրելուց հետո միանդամները բերում ենք կատարյալ տեսքի և միավորում նման անդամները։"
+    }
+  ],
+  "worked_examples": [
+    {
+      "example_id": "textbook_example_1",
+      "source_printed_page": 61,
+      "prompt_hy": "Բացել փակագծերը և բերել կատարյալ տեսքի։",
+      "expression_latex": "(2x+1)(3x+4)",
+      "steps": [
+        {"text_hy": "Գրում ենք անդամների բոլոր չորս արտադրյալները։", "latex": "2x\\cdot3x+2x\\cdot4+1\\cdot3x+1\\cdot4"},
+        {"text_hy": "Բերում ենք միանդամները կատարյալ տեսքի։", "latex": "6x^2+8x+3x+4"},
+        {"text_hy": "Միավորում ենք նման անդամները։", "latex": "6x^2+11x+4"}
+      ]
+    },
+    {
+      "example_id": "textbook_example_2",
+      "source_printed_page": 61,
+      "prompt_hy": "Բացել փակագծերը և բերել կատարյալ տեսքի։",
+      "expression_latex": "(x-1)(x+2)",
+      "steps": [
+        {"text_hy": "Գրում ենք բոլոր զույգ արտադրյալները՝ պահպանելով նշանները։", "latex": "x\\cdot x+x\\cdot2-1\\cdot x-1\\cdot2"},
+        {"text_hy": "Միավորում ենք նման անդամները։", "latex": "x^2+x-2"}
+      ]
+    }
+  ],
+  "practice_set": {
+    "practice_set_id": "section_2_8_practice",
+    "title_hy": "§2.8-ի ուղղորդված վարժություններ",
+    "exercise_ids": ["exercise_188_a", "exercise_188_e", "exercise_192_a"]
+  },
+  "exercises": [
+    {
+      "exercise_id": "exercise_188_a",
+      "source_printed_page": 62,
+      "title_hy": "Վարժություն 188ա",
+      "instruction_hy": "Բացե՛ք փակագծերն ու բերե՛ք կատարյալ տեսքի։",
+      "expression_latex": "(x+3)(x+6)"
+    },
+    {
+      "exercise_id": "exercise_188_e",
+      "source_printed_page": 62,
+      "title_hy": "Վարժություն 188ե",
+      "instruction_hy": "Բացե՛ք փակագծերն ու բերե՛ք կատարյալ տեսքի՝ անդամ առ անդամ բազմապատկմամբ։",
+      "expression_latex": "(a-b)(a+b)"
+    },
+    {
+      "exercise_id": "exercise_192_a",
+      "source_printed_page": 62,
+      "title_hy": "Վարժություն 192ա",
+      "instruction_hy": "Լուծե՛ք հավասարումը՝ նախ բացելով փակագծերը։",
+      "expression_latex": "(3x-1)(5x+4)-15x^2=17"
+    }
+  ]
+}
