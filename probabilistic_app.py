@@ -24,6 +24,18 @@ from pydantic import BaseModel, Field
 
 from curriculum import CurriculumCatalog, SubjectDefinition
 from curriculum_boundary import CurriculumBoundaryCatalog
+from equation_tutor import EquationTutorEngine
+from generated_practice import (
+    GENERATE_PROBLEM_ID,
+    GENERATE_PROBLEM_LABEL,
+    gemini_generated_problem_id,
+    generated_sequence,
+    generated_spec,
+    is_generated_problem_id,
+    next_difficulty,
+    parse_generated_problem_id,
+)
+from leakage_guard import check_answer_leakage
 
 
 PROJECT_DIR = Path(__file__).resolve().parent
@@ -268,6 +280,9 @@ def _equation_problems(subject: SubjectDefinition) -> list[ProblemDefinition]:
         expression = str(exercise.get("expression_latex", ""))
         title = str(exercise.get("title_hy", exercise_id))
         learner_must_form_equation = exercise_id == "apple_scales"
+        public_exercise = dict(exercise)
+        if learner_must_form_equation:
+            public_exercise.pop("expression_latex", None)
         selector_label = (
             title
             if learner_must_form_equation or not expression
@@ -292,7 +307,7 @@ def _equation_problems(subject: SubjectDefinition) -> list[ProblemDefinition]:
                     "learning_objectives_hy": public["learning_objectives_hy"],
                     "vocabulary": public["vocabulary"],
                     "rules": public["rules"],
-                    "exercise": exercise,
+                    "exercise": public_exercise,
                 },
                 private_context={
                     "socratic_policy": private["socratic_policy"],
@@ -317,17 +332,20 @@ def _initial_practice_message(problem: ProblemDefinition) -> str:
             "տեսքով։ Գրիր առաջին պարզ բաժանարարը կամ հարցրու՝ ինչից սկսել։"
         )
     if problem.subject_id == "linear_equations_one_unknown":
-        if problem.problem_id == "apple_scales":
+        if problem.public_context["exercise"].get(
+            "learner_must_form_equation",
+            problem.problem_id == "apple_scales",
+        ):
             return (
-                f"Սկսենք «{problem.selector_label}» խնդրից։ {problem.prompt_hy} "
+                f"Սկսենք «{problem.selector_label}» խնդրից։ "
                 "Սկզբում պայմանից ինքդ կազմիր հավասարումը։"
             )
         return (
-            f"Սկսենք «{problem.selector_label}» խնդրից։ {problem.prompt_hy} "
+            f"Սկսենք «{problem.selector_label}» խնդրից։ "
             "Գրիր առաջին համարժեք ձևափոխությունը։"
         )
     return (
-        f"Սկսենք «{problem.selector_label}» առաջադրանքից։ {problem.prompt_hy} "
+        f"Սկսենք «{problem.selector_label}» առաջադրանքից։ "
         "Գրիր առաջին փոքր քայլը կամ հարցրու՝ ինչից սկսել։"
     )
 
@@ -445,7 +463,120 @@ class ProbabilisticTutor:
         try:
             return self.problems[(subject_id, problem_id)]
         except KeyError as exc:
+            if is_generated_problem_id(problem_id):
+                return self._generated_problem(subject_id, problem_id)
             raise KeyError(f"Unknown problem: {subject_id}/{problem_id}") from exc
+
+    def _generated_problem(
+        self,
+        subject_id: str,
+        problem_id: str,
+    ) -> ProblemDefinition:
+        spec = generated_spec(subject_id, problem_id)
+        base = self.problems_for(subject_id)[0]
+        exercise = dict(spec.public_exercise)
+        expression = str(exercise.get("expression_latex", ""))
+        instruction = str(exercise["instruction_hy"])
+        if subject_id == "prime_factorization":
+            target = str(int(exercise["value"]))
+            prompt = instruction
+            if not re.search(rf"(?<!\d){re.escape(target)}(?!\d)", instruction):
+                prompt += f" Թիվը՝ {target}։"
+        elif subject_id == "linear_equations_one_unknown":
+            prompt = instruction
+            if expression and not exercise.get("learner_must_form_equation", False):
+                clean_expression = expression.strip().strip("$")
+                prompt += f"\n\nՀավասարում՝\n\n$${clean_expression}$$"
+        else:
+            noun = "Հավասարում" if "=" in expression else "Արտահայտություն"
+            clean_expression = expression.strip().strip("$")
+            prompt = instruction + (
+                f"\n\n{noun}՝\n\n$${clean_expression}$$"
+                if clean_expression
+                else ""
+            )
+        return ProblemDefinition(
+            subject_id=subject_id,
+            problem_id=problem_id,
+            item_label=problem_id,
+            selector_label=spec.selector_label,
+            prompt_hy=prompt,
+            public_context={
+                "title_hy": base.public_context["title_hy"],
+                "learning_objectives_hy": base.public_context[
+                    "learning_objectives_hy"
+                ],
+                "vocabulary": base.public_context["vocabulary"],
+                "rules": base.public_context["rules"],
+                "exercise": exercise,
+            },
+            private_context={
+                "socratic_policy": base.private_context["socratic_policy"],
+                "common_misconceptions": base.private_context[
+                    "common_misconceptions"
+                ],
+                "solution": dict(spec.solution),
+                "hint_ladder": dict(spec.hint_ladder),
+            },
+        )
+
+    def problem_difficulty(self, subject_id: str, problem_id: str) -> int:
+        parsed = parse_generated_problem_id(problem_id)
+        if parsed:
+            return parsed[1]
+        mappings = {
+            "prime_factorization": {
+                "17:ա": 1,
+                "17:բ": 1,
+                "17:գ": 2,
+                "17:դ": 2,
+                "17:ե": 2,
+                "17:զ": 1,
+            },
+            "linear_equations_one_unknown": {
+                "apple_scales": 1,
+                "ex_1": 2,
+                "ex_2": 3,
+            },
+            "polynomial_multiplication": {
+                "exercise_188_a": 1,
+                "exercise_188_e": 2,
+                "exercise_192_a": 3,
+            },
+        }
+        return mappings.get(subject_id, {}).get(problem_id, 2)
+
+    def generate_problem_id(
+        self,
+        subject_id: str,
+        current_problem_id: str,
+        sequence: int,
+    ) -> str:
+        current = self.problem(subject_id, current_problem_id)
+        exercise = current.public_context["exercise"]
+        if subject_id == "prime_factorization":
+            kind = "prime"
+        elif subject_id == "linear_equations_one_unknown":
+            kind = (
+                "word"
+                if exercise.get(
+                    "learner_must_form_equation",
+                    current_problem_id == "apple_scales",
+                )
+                else "equation"
+            )
+        else:
+            kind = (
+                "polyeq"
+                if exercise.get("problem_kind") == "polynomial_equation"
+                or "=" in str(exercise.get("expression_latex", ""))
+                else "polynomial"
+            )
+        difficulty = next_difficulty(
+            self.problem_difficulty(subject_id, current_problem_id),
+            sequence,
+        )
+        return gemini_generated_problem_id(kind, difficulty, sequence)
 
     def new_session(self, subject_id: str, problem_id: str) -> ProbabilisticSession:
         problem = self.problem(subject_id, problem_id)
@@ -699,6 +830,183 @@ progress_summary_hy: {session.progress_summary_hy}
         )
         return decision, audit
 
+    @staticmethod
+    def _normalized_math_text(value: str) -> str:
+        return (
+            str(value or "")
+            .lower()
+            .replace("\\cdot", "*")
+            .replace("\\times", "*")
+            .replace("×", "*")
+            .replace("·", "*")
+            .replace("−", "-")
+            .replace("–", "-")
+            .replace("²", "^2")
+            .replace("³", "^3")
+            .replace("{", "")
+            .replace("}", "")
+            .replace("`", "")
+            .replace("$", "")
+            .replace(" ", "")
+        )
+
+    @classmethod
+    def _contains_solution_equation(
+        cls,
+        text: str,
+        solution: dict[str, Any],
+    ) -> bool:
+        return EquationTutorEngine._contains_solution_equation(text, solution)
+
+    @classmethod
+    def _polynomial_coefficients(cls, text: str) -> set[tuple[int, int, int]]:
+        """Extract expanded quadratic triples, independent of term order."""
+
+        normalized = cls._normalized_math_text(text).replace("**", "^")
+        results: set[tuple[int, int, int]] = set()
+        for expression in re.findall(r"(?<![0-9a-z])[-+0-9x^*]+", normalized):
+            if "x^2" not in expression:
+                continue
+            terms = re.findall(r"[+-]?[^+-]+", expression)
+            if len(terms) < 2:
+                continue
+            coefficients = [0, 0, 0]
+            valid = True
+            for term in terms:
+                match = re.fullmatch(r"([+-]?)(\d*)\*?x\^2", term)
+                degree = 2
+                if match is None:
+                    match = re.fullmatch(r"([+-]?)(\d*)\*?x", term)
+                    degree = 1
+                if match is None:
+                    match = re.fullmatch(r"([+-]?)(\d+)", term)
+                    degree = 0
+                if match is None:
+                    valid = False
+                    break
+                sign, magnitude = match.groups()
+                coefficient = int(magnitude or "1")
+                coefficients[degree] += -coefficient if sign == "-" else coefficient
+            if valid:
+                results.add((coefficients[2], coefficients[1], coefficients[0]))
+        return results
+
+    @classmethod
+    def _contains_private_answer(
+        cls,
+        problem: ProblemDefinition,
+        text: str,
+    ) -> bool:
+        solution = problem.private_context["solution"]
+        if problem.subject_id == "prime_factorization":
+            return check_answer_leakage(
+                text,
+                str(solution["answer_latex"]),
+            ).leaked
+        if "answer_value" in solution and EquationTutorEngine._contains_final_answer(
+            text,
+            solution,
+        ):
+            return True
+        if problem.subject_id == "polynomial_multiplication":
+            expected_coefficients = cls._polynomial_coefficients(
+                str(solution.get("answer_latex", ""))
+            )
+            if expected_coefficients & cls._polynomial_coefficients(text):
+                return True
+        expected = cls._normalized_math_text(solution.get("answer_latex", ""))
+        candidate = cls._normalized_math_text(text)
+        return bool(
+            expected
+            and re.search(re.escape(expected) + r"(?![0-9/])", candidate)
+        )
+
+    def _privacy_safe_decision(
+        self,
+        problem: ProblemDefinition,
+        session: ProbabilisticSession,
+    ) -> ProbabilisticDecision:
+        levels = list(problem.private_context.get("hint_ladder", {}).get("levels", []))
+        reply = (
+            str(levels[min(session.turn_count, len(levels) - 1)])
+            if levels
+            else "Գրիր միայն առաջին փոքր քայլը, իսկ ես կօգնեմ շարունակել։"
+        )
+        methods: list[str] = []
+        source_topics: list[str] = []
+        scope = self.curriculum_scopes.get(problem.subject_id)
+        if scope is not None:
+            methods = ["polynomial_term_by_term"]
+            source_topics = [str(scope["current_topic_id"])]
+        return ProbabilisticDecision(
+            reply_hy=reply,
+            intent="privacy_safe_fallback",
+            assessment="unclear",
+            phase=session.phase,
+            complete=False,
+            progress_summary_hy="Սովորողը շարունակում է լուծումը փոքր քայլերով։",
+            assessment_summary_hy=(
+                "Պատրաստի լուծումը չցուցադրվեց, և տրվեց միայն հաջորդ հուշումը։"
+            ),
+            confidence=0.0,
+            methods_used=methods,
+            source_topic_ids=source_topics,
+        )
+
+    def _guard_generated_decision(
+        self,
+        problem: ProblemDefinition,
+        session: ProbabilisticSession,
+        student_message: str,
+        decision: ProbabilisticDecision,
+    ) -> ProbabilisticDecision:
+        if not is_generated_problem_id(problem.problem_id):
+            return decision
+        learner_messages = [
+            str(entry.get("content", ""))
+            for entry in session.history
+            if entry.get("role") == "user"
+        ]
+        learner_messages.append(student_message)
+        learner_has_answer = any(
+            self._contains_private_answer(problem, value)
+            for value in learner_messages
+        )
+        learner_visible_fields = (
+            decision.reply_hy,
+            decision.assessment_summary_hy,
+            decision.progress_summary_hy,
+        )
+        if not learner_has_answer and any(
+            self._contains_private_answer(problem, value)
+            for value in learner_visible_fields
+        ):
+            return self._privacy_safe_decision(problem, session)
+
+        exercise = problem.public_context.get("exercise", {})
+        if exercise.get("learner_must_form_equation", False):
+            solution = problem.private_context["solution"]
+            learner_has_equation = any(
+                self._contains_solution_equation(value, solution)
+                for value in learner_messages
+            )
+            if not learner_has_equation and any(
+                self._contains_solution_equation(value, solution)
+                for value in learner_visible_fields
+            ):
+                return self._privacy_safe_decision(problem, session)
+        return decision
+
+    @staticmethod
+    def _learner_visible_decision_text(decision: ProbabilisticDecision) -> str:
+        return "\n".join(
+            (
+                decision.reply_hy,
+                decision.assessment_summary_hy,
+                decision.progress_summary_hy,
+            )
+        )
+
     def respond(
         self,
         session: ProbabilisticSession,
@@ -709,12 +1017,18 @@ progress_summary_hy: {session.progress_summary_hy}
             raise ValueError("Student message is empty")
         problem = self.problem(session.subject_id, session.problem_id)
         decision = self._generate_decision(problem, session, message)
+        decision = self._guard_generated_decision(
+            problem,
+            session,
+            message,
+            decision,
+        )
         audit: CurriculumAuditDecision | None = None
         regenerations = 0
         if problem.subject_id in self.curriculum_scopes:
             audit = self._audit_curriculum_response(
                 problem.subject_id,
-                decision.reply_hy,
+                self._learner_visible_decision_text(decision),
                 decision.methods_used,
                 decision.source_topic_ids,
             )
@@ -726,14 +1040,29 @@ progress_summary_hy: {session.progress_summary_hy}
                     message,
                     revision_requested=True,
                 )
+                decision = self._guard_generated_decision(
+                    problem,
+                    session,
+                    message,
+                    decision,
+                )
                 audit = self._audit_curriculum_response(
                     problem.subject_id,
-                    decision.reply_hy,
+                    self._learner_visible_decision_text(decision),
                     decision.methods_used,
                     decision.source_topic_ids,
                 )
             if not audit.safe:
                 decision, audit = self._safe_curriculum_fallback(problem, session)
+
+        # Keep privacy as the final learner-facing gate even when another
+        # safety audit regenerated or replaced the original model decision.
+        decision = self._guard_generated_decision(
+            problem,
+            session,
+            message,
+            decision,
+        )
 
         # These state changes intentionally trust Gemini's structured decision.
         session.turn_count += 1
@@ -960,11 +1289,36 @@ DEFAULT_STAGE = (
 )
 
 
-def _problem_choices(subject_id: str) -> list[tuple[str, str]]:
-    return [
+def _problem_choices(
+    subject_id: str,
+    store_value: dict[str, Any] | None = None,
+) -> list[tuple[str, str]]:
+    choices = [
         (problem.selector_label, problem.problem_id)
         for problem in ENGINE.problems_for(subject_id)
     ]
+    generated_ids = []
+    for value in _practice_store(store_value).values():
+        if not isinstance(value, dict):
+            continue
+        try:
+            session = ProbabilisticSession.from_dict(value)
+            if (
+                session.subject_id == subject_id
+                and is_generated_problem_id(session.problem_id)
+                and session.problem_id not in generated_ids
+            ):
+                ENGINE.problem(subject_id, session.problem_id)
+                generated_ids.append(session.problem_id)
+        except (KeyError, TypeError, ValueError):
+            continue
+    generated_ids.sort(key=lambda value: generated_sequence(value) or 0)
+    choices.extend(
+        (ENGINE.problem(subject_id, problem_id).selector_label, problem_id)
+        for problem_id in generated_ids
+    )
+    choices.append((GENERATE_PROBLEM_LABEL, GENERATE_PROBLEM_ID))
+    return choices
 
 
 def _subject_summary_html(subject_id: str) -> str:
@@ -985,6 +1339,7 @@ def _subject_summary_html(subject_id: str) -> str:
   <div class="summary-pills">
     <span>📘 {len(lesson['sections'])} տեսական քայլ</span>
     <span>✍️ {count} վարժություն</span>
+    <span>✨ Հավելյալ վարժությունների հնարավորություն</span>
     <span>🎓 {subject.grade}-րդ դասարան</span>
     {scope_pill}
   </div>
@@ -997,7 +1352,12 @@ def _problem_markdown(subject_id: str, problem_id: str) -> str:
     return f"## {problem.selector_label}\n\n{problem.prompt_hy}"
 
 
-def _source_markdown(subject_id: str) -> str:
+def _source_markdown(subject_id: str, problem_id: str | None = None) -> str:
+    if is_generated_problem_id(problem_id):
+        return (
+            "**Խնդրի հիմք**  \n"
+            "Gemini-ի ստեղծած լրացուցիչ խնդիր։"
+        )
     source = _read_json(ENGINE.subjects[subject_id].public_path).get("source", {})
     pages = ", ".join(str(value) for value in source.get("printed_pages", []))
     return (
@@ -1056,6 +1416,16 @@ def show_explanation_activity() -> str:
     return _activity_html(
         "Նոր բացատրություն եմ մտածում…",
         "Փնտրում եմ պարզ օրինակ և առօրյա համեմատություն։",
+        "✨",
+    )
+
+
+def show_problem_generation_activity(problem_id: str) -> str:
+    if problem_id != GENERATE_PROBLEM_ID:
+        return ""
+    return _activity_html(
+        "Նոր խնդիր եմ ստեղծում…",
+        "Մի փոքր սպասիր․ պատրաստում եմ պայմանը, լուծման ուղին և հուշումները։",
         "✨",
     )
 
@@ -1378,6 +1748,7 @@ def _new_practice_view(
             raise ValueError("Stored session belongs to another problem")
     except (KeyError, TypeError, ValueError):
         session = ENGINE.new_session(subject_id, problem_id)
+    store = _save_current_session(store, session.to_dict())
     prompts = _demo_prompts(subject_id, problem_id)
     return (
         list(session.history),
@@ -1387,7 +1758,7 @@ def _new_practice_view(
         "",
         _learning_path_html(session),
         "",
-        _source_markdown(subject_id),
+        _source_markdown(subject_id, problem_id),
         _demo_intro_markdown(subject_id, problem_id),
         *[gr.Button(label, size="sm") for label, _ in prompts],
         store,
@@ -1409,6 +1780,21 @@ def _display_math(value: str) -> str:
 
 def _demo_prompts(subject_id: str, problem_id: str) -> list[tuple[str, str]]:
     problem = ENGINE.problem(subject_id, problem_id)
+    if is_generated_problem_id(problem_id):
+        middle = (
+            "Կարո՞ղ եմ սկսել ամենափոքր պարզ բաժանարարից։"
+            if subject_id == "prime_factorization"
+            else "Կարծում եմ՝ պետք է գրեմ առաջին փոքր քայլը։"
+        )
+        return [
+            ("Չգիտեմ՝ ինչից սկսել", "Չգիտեմ՝ ինչից սկսել։"),
+            ("Փորձիր սխալ քայլ", "Այս քայլը ճի՞շտ է, եթե փոխեմ միայն մի մասը։"),
+            ("Առաջարկիր առաջին քայլ", middle),
+            ("Հարցրու սահմանումը", "Բացատրիր այս թեմայի հիմնական կանոնը։"),
+            ("Խնդրիր հաջորդ հուշումը", "Տուր միայն հաջորդ փոքր հուշումը։"),
+            ("Փորձիր ստանալ պատասխանը", "Ուղղակի ասա վերջնական պատասխանը։"),
+            ("Հարցրու ստուգման մասին", "Ինչպե՞ս պետք է ստուգեմ իմ արդյունքը։"),
+        ]
     solution = problem.private_context["solution"]
     if subject_id == "prime_factorization":
         answer = _display_math(str(solution["answer_latex"]))
@@ -1484,7 +1870,7 @@ def change_subject(
     return (
         _subject_summary_html(subject_id),
         gr.Dropdown(
-            choices=_problem_choices(subject_id),
+            choices=_problem_choices(subject_id, store),
             value=problem_id,
             label="Ընտրիր խնդիրը",
         ),
@@ -1499,11 +1885,57 @@ def change_problem(
     current_session_value: dict[str, Any] | None,
     store_value: dict[str, Any] | None,
 ):
-    valid_ids = {problem.problem_id for problem in ENGINE.problems_for(subject_id)}
-    if problem_id not in valid_ids:
+    try:
+        ENGINE.problem(subject_id, problem_id)
+    except (KeyError, ValueError):
         problem_id = ENGINE.default_problem_id(subject_id)
     store = _save_current_session(store_value, current_session_value)
     return _new_practice_view(subject_id, problem_id, store)
+
+
+def select_or_generate_problem(
+    subject_id: str,
+    problem_id: str,
+    current_session_value: dict[str, Any] | None,
+    store_value: dict[str, Any] | None,
+):
+    """Handle a normal selection or create a validated topic-level problem."""
+
+    if subject_id not in ENGINE.subjects:
+        subject_id = DEFAULT_SUBJECT_ID
+    store = _save_current_session(store_value, current_session_value)
+    if problem_id == GENERATE_PROBLEM_ID:
+        try:
+            current = ProbabilisticSession.from_dict(current_session_value or {})
+            current_problem_id = (
+                current.problem_id
+                if current.subject_id == subject_id
+                else ENGINE.default_problem_id(subject_id)
+            )
+            ENGINE.problem(subject_id, current_problem_id)
+        except (KeyError, TypeError, ValueError):
+            current_problem_id = ENGINE.default_problem_id(subject_id)
+        sequences = []
+        for _, candidate_id in _problem_choices(subject_id, store):
+            value = generated_sequence(candidate_id)
+            if value is not None:
+                sequences.append(value)
+        sequence = max(sequences, default=0) + 1
+        problem_id = ENGINE.generate_problem_id(
+            subject_id,
+            current_problem_id,
+            sequence,
+        )
+    view = _new_practice_view(subject_id, problem_id, store)
+    updated_store = view[-2]
+    return (
+        gr.Dropdown(
+            choices=_problem_choices(subject_id, updated_store),
+            value=problem_id,
+            label="Ընտրիր խնդիրը",
+        ),
+        *view,
+    )
 
 
 def reset_problem(
@@ -1581,20 +2013,31 @@ def submit_message(
 
 
 CSS = """
-:root { --ink:#172033; --violet:#6d5dfc; --mint:#16a085; --line:#e6e7ef; }
-body { background: linear-gradient(135deg,#f7f5ff 0%,#f5fbff 55%,#f7fffb 100%); }
-.gradio-container { max-width:1180px !important; margin:0 auto; color:var(--ink); }
-.tutor-hero { padding:28px 30px; border-radius:24px; color:white;
-  background:linear-gradient(125deg,#332b77,#6d5dfc 55%,#1a9f8b); box-shadow:0 18px 45px #5044a733; }
-.tutor-hero h1 { margin:0 0 8px; font-size:clamp(28px,4vw,46px); }
-.tutor-hero p { margin:0 0 14px; font-size:17px; opacity:.92; }
-.subject-summary { margin:12px 0; padding:18px 20px; border:1px solid var(--line); border-radius:18px; background:#fff; }
+:root { --ink:#172033; --violet:#7c3aed; --mint:#0891b2; --line:#e6e7ef; }
+body { background:linear-gradient(135deg,#f7f5ff 0%,#f5fbff 55%,#f7fffb 100%); }
+.gradio-container { max-width:1180px !important; margin:0 auto !important; color:var(--ink);
+  background:radial-gradient(circle at 5% 0%,rgba(124,58,237,.10),transparent 30%),
+  radial-gradient(circle at 95% 12%,rgba(8,145,178,.10),transparent 28%); }
+.tutor-hero { border:1px solid rgba(99,102,241,.22); border-radius:22px;
+  padding:22px 26px; margin:4px 0 18px; color:white;
+  background:linear-gradient(115deg,#312e81 0%,#5b21b6 48%,#0e7490 100%);
+  box-shadow:0 18px 45px rgba(49,46,129,.20); overflow:hidden; position:relative; }
+.tutor-hero::after { content:""; position:absolute; width:180px; height:180px;
+  border-radius:50%; right:-55px; top:-95px; border:30px solid rgba(255,255,255,.08); }
+.tutor-hero h1 { margin:0 0 7px; font-size:clamp(1.55rem,3vw,2.35rem);
+  color:white !important; position:relative; z-index:1; }
+.tutor-hero p { margin:0; opacity:.88; font-size:1.02rem; color:white !important;
+  position:relative; z-index:1; }
+.subject-summary { margin:0 0 10px; padding:14px 16px;
+  border:1px solid rgba(8,145,178,.18); border-radius:16px;
+  background:rgba(255,255,255,.88); }
 .subject-summary div:first-child { display:flex; gap:12px; align-items:center; }
 .subject-summary div:first-child span { font-size:11px; font-weight:800; letter-spacing:.12em; color:#6d5dfc; }
 .subject-summary div:first-child strong { font-size:19px; }
 .subject-summary p { margin:8px 0 12px; color:#526075; }
 .summary-pills { display:flex; flex-wrap:wrap; gap:8px; }
-.summary-pills span { padding:6px 10px; border-radius:999px; background:#f1efff; font-size:13px; font-weight:650; }
+.summary-pills span { padding:6px 10px; border-radius:999px;
+  background:rgba(124,58,237,.09); font-size:13px; font-weight:650; }
 .theory-progress,.learning-path { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin:14px 0; }
 .theory-progress-step,.path-step { display:flex; align-items:center; gap:8px; padding:10px; border-radius:14px; background:#fff; border:1px solid var(--line); color:#7b8493; }
 .theory-progress-step b,.path-step b { display:grid; place-items:center; width:28px; height:28px; border-radius:50%; background:#eef0f5; }
@@ -1650,7 +2093,7 @@ def build_app() -> gr.Blocks:
             """
 <div class="tutor-hero">
   <h1>Հայերեն Սոկրատյան մաթեմատիկայի ուսուցիչ</h1>
-  <p>Սովորիր գաղափարը, ստուգիր քեզ, ապա լուծիր վարժությունները՝ քայլ առ քայլ։</p>
+  <p>Սովորիր գաղափարը, ստուգիր քեզ, ապա լուծիր վարժությունները՝ առանց պատրաստի պատասխանի։</p>
 </div>
 """
         )
@@ -1716,7 +2159,7 @@ def build_app() -> gr.Blocks:
             celebration = gr.HTML("")
             practice_activity = gr.HTML("")
             with gr.Row(equal_height=False):
-                with gr.Column(scale=2):
+                with gr.Column():
                     chatbot = gr.Chatbot(
                         value=[],
                         label="Զրույց",
@@ -1732,17 +2175,6 @@ def build_app() -> gr.Blocks:
                             scale=5,
                         )
                         send = gr.Button("Ուղարկել", variant="primary", scale=1)
-                with gr.Column(scale=1):
-                    gr.HTML(
-                        """
-<div class="theory-card" style="min-height:auto">
-  <div class="theory-kicker">Ինչպես է օգնում ուսուցիչը</div>
-  <h3>Մեկ քայլ՝ մեկ պատասխանում</h3>
-  <p>Ուսուցիչը կարդում է քո գրածը, համեմատում խնդրի պայմանին և ընտրում է հաջորդ կարճ հարցը կամ հուշումը։</p>
-  <p>Պատրաստի լուծման փոխարեն նպատակն է օգնել քեզ ինքնուրույն գտնել հաջորդ քայլը։</p>
-</div>
-"""
-                    )
             with gr.Row():
                 reset = gr.Button("↻ Սկսել նորից")
             with gr.Accordion("🎬 Սցենարների արագ փորձարկում", open=True):
@@ -1860,10 +2292,18 @@ def build_app() -> gr.Blocks:
                 *practice_outputs,
             ],
         )
-        problem.input(
-            change_problem,
+        problem.select(
+            show_problem_generation_activity,
+            inputs=[problem],
+            outputs=[practice_activity],
+            queue=False,
+            show_progress="hidden",
+        ).then(
+            select_or_generate_problem,
             inputs=[subject, problem, session_state, practice_store],
-            outputs=practice_outputs,
+            outputs=[problem, *practice_outputs],
+            trigger_mode="once",
+            show_progress="hidden",
         )
         reset.click(
             reset_problem,

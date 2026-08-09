@@ -57,11 +57,12 @@ class AllExercise17Tests(unittest.TestCase):
         self.assertEqual(failed, [])
 
     def test_ui_exposes_all_six_items(self):
-        self.assertEqual(len(app.SELECTOR_CHOICES), 6)
+        self.assertEqual(len(app.SELECTOR_CHOICES), 7)
         self.assertEqual(
-            [choice[0] for choice in app.SELECTOR_CHOICES],
+            [choice[0] for choice in app.SELECTOR_CHOICES[:-1]],
             [f"Խնդիր {index}" for index in range(1, 7)],
         )
+        self.assertEqual(app.SELECTOR_CHOICES[-1][0], "Ստանալ նոր խնդիր")
         self.assertEqual(app.ITEM_LABELS, ["ա", "բ", "գ", "դ", "ե", "զ"])
 
     def test_initial_chat_message_matches_selected_problem(self):

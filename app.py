@@ -13,6 +13,11 @@ from curriculum import (
     TheorySession,
     build_practice_adapter,
 )
+from generated_practice import (
+    GENERATE_PROBLEM_ID,
+    GENERATE_PROBLEM_LABEL,
+    generated_sequence,
+)
 
 
 catalog = CurriculumCatalog()
@@ -41,7 +46,10 @@ EXERCISE = getattr(practice_adapter, "exercise", {})
 EXERCISE_ITEMS = practice_adapter.items
 ITEM_LABELS = practice_adapter.item_labels
 ITEM_BY_LABEL = {str(item["label"]): item for item in EXERCISE_ITEMS}
-SELECTOR_CHOICES = practice_adapter.selector_choices()
+SELECTOR_CHOICES = [
+    *practice_adapter.selector_choices(),
+    (GENERATE_PROBLEM_LABEL, GENERATE_PROBLEM_ID),
+]
 SUBJECT_CHOICES = [
     (f"{subject.title_hy} · {subject.grade}-րդ դասարան", subject.subject_id)
     for subject in SUBJECTS.values()
@@ -421,7 +429,7 @@ def _history_for_problem(
         return candidate
 
     content = str(first.get("content", ""))
-    generated_opener = content.startswith(("Սկսենք Խնդիր ", "Ես քեզ կօգնեմ "))
+    generated_opener = content.startswith(("Սկսենք ", "Ես քեզ կօգնեմ "))
     if generated_opener and content != expected[0]["content"]:
         return expected
     return candidate
@@ -659,8 +667,29 @@ def _selector_choices(
 ) -> list[tuple[str, str]]:
     selected_subject_id = _normalize_subject_id(subject_id)
     adapter = _practice(selected_subject_id)
+    visible_labels = list(adapter.item_labels)
+    for entry in store.values():
+        state = entry.get("session", {}) if isinstance(entry, dict) else {}
+        try:
+            stored_session = adapter.session_from_dict(state)
+            stored_label = adapter.session_item_label(stored_session)
+        except (KeyError, TypeError, ValueError):
+            continue
+        if (
+            adapter.is_generated_item(stored_label)
+            and adapter.supports_item(stored_label)
+            and stored_label not in visible_labels
+        ):
+            visible_labels.append(stored_label)
+    visible_labels.sort(
+        key=lambda label: (
+            1 if adapter.is_generated_item(label) else 0,
+            generated_sequence(label) or adapter.item_labels.index(label) + 1,
+        )
+    )
+
     choices = []
-    for label in adapter.item_labels:
+    for label in visible_labels:
         entry = store.get(_problem_store_key(label, selected_subject_id), {})
         state = entry.get("session", {}) if isinstance(entry, dict) else {}
         try:
@@ -674,6 +703,7 @@ def _selector_choices(
         else:
             marker = ""
         choices.append((f"{marker}{adapter.selector_label(label)}", label))
+    choices.append((GENERATE_PROBLEM_LABEL, GENERATE_PROBLEM_ID))
     return choices
 
 
@@ -686,7 +716,7 @@ def _selector_update(
     adapter = _practice(selected_subject_id)
     normalized_label = (
         item_label
-        if item_label in adapter.item_labels
+        if adapter.supports_item(item_label)
         else adapter.default_item_label
     )
     return gr.update(
@@ -763,7 +793,7 @@ def _save_problem(
     except (KeyError, TypeError, ValueError):
         return store
     item_label = adapter.session_item_label(session)
-    if item_label not in adapter.item_labels:
+    if not adapter.supports_item(item_label):
         return store
 
     key = _problem_store_key(item_label, selected_subject_id)
@@ -790,7 +820,7 @@ def _restore_problem(
 
     selected_subject_id = _normalize_subject_id(subject_id)
     adapter = _practice(selected_subject_id)
-    label = item_label if item_label in adapter.item_labels else adapter.default_item_label
+    label = item_label if adapter.supports_item(item_label) else adapter.default_item_label
     key = _problem_store_key(label, selected_subject_id)
     entry = store.get(key)
     if entry:
@@ -843,7 +873,7 @@ def submit_message(
     message = str(message or "").strip()
     selected_item_label = (
         selected_item_label
-        if selected_item_label in adapter.item_labels
+        if adapter.supports_item(selected_item_label)
         else adapter.default_item_label
     )
     store = _problem_store(problem_store_value)
@@ -944,7 +974,7 @@ def change_problem(
     adapter = _practice(selected_subject_id)
     item_label = (
         item_label
-        if item_label in adapter.item_labels
+        if adapter.supports_item(item_label)
         else adapter.default_item_label
     )
     store = _problem_store(problem_store_value)
@@ -974,6 +1004,80 @@ def change_problem(
     )
 
 
+def select_or_generate_problem(
+    item_label,
+    current_session_value=None,
+    current_history=None,
+    problem_store_value=None,
+    subject_id=None,
+):
+    """Resolve the dropdown action to a validated generated exercise."""
+
+    selected_subject_id = _normalize_subject_id(subject_id)
+    adapter = _practice(selected_subject_id)
+    store = _problem_store(problem_store_value)
+    if item_label == GENERATE_PROBLEM_ID:
+        try:
+            current_session = adapter.session_from_dict(current_session_value)
+            current_label = adapter.session_item_label(current_session)
+            if not adapter.supports_item(current_label):
+                current_label = adapter.default_item_label
+        except (KeyError, TypeError, ValueError):
+            current_label = adapter.default_item_label
+        store = _save_problem(
+            store,
+            current_session_value,
+            current_history,
+            subject_id=selected_subject_id,
+        )
+        sequences = [
+            generated_sequence(value)
+            for _, value in _selector_choices(store, selected_subject_id)
+        ]
+        sequence = max((value or 0 for value in sequences), default=0) + 1
+        item_label = adapter.generate_item(current_label, sequence)
+        changed = change_problem(
+            item_label,
+            None,
+            None,
+            store,
+            selected_subject_id,
+        )
+    else:
+        changed = change_problem(
+            item_label,
+            current_session_value,
+            current_history,
+            store,
+            selected_subject_id,
+        )
+    selected_label = (
+        item_label
+        if adapter.supports_item(item_label)
+        else adapter.default_item_label
+    )
+    return (
+        _selector_update(changed[-1], selected_label, selected_subject_id),
+        *changed,
+    )
+
+
+def generation_activity(item_label):
+    if item_label != GENERATE_PROBLEM_ID:
+        return gr.update(value="", visible=False)
+    return gr.update(
+        value=(
+            "> ✨ **Նոր խնդիր եմ ստեղծում…**  \n"
+            "> Մի փոքր սպասիր․ պատրաստում եմ պայմանն ու հուշումները։"
+        ),
+        visible=True,
+    )
+
+
+def clear_generation_activity():
+    return gr.update(value="", visible=False)
+
+
 def reset_problem(item_label, problem_store_value=None, subject_id=None):
     """Explicitly discard only the selected problem's saved progress."""
 
@@ -981,7 +1085,7 @@ def reset_problem(item_label, problem_store_value=None, subject_id=None):
     adapter = _practice(selected_subject_id)
     item_label = (
         item_label
-        if item_label in adapter.item_labels
+        if adapter.supports_item(item_label)
         else adapter.default_item_label
     )
     store = _problem_store(problem_store_value)
@@ -1020,8 +1124,16 @@ def next_problem(
     except (KeyError, TypeError, ValueError):
         session = adapter.new_session(adapter.default_item_label)
     current = adapter.session_item_label(session) or adapter.default_item_label
-    index = adapter.item_labels.index(current) if current in adapter.item_labels else 0
-    next_label = adapter.item_labels[(index + 1) % len(adapter.item_labels)]
+    visible_labels = [
+        value
+        for _, value in _selector_choices(
+            _problem_store(problem_store_value),
+            selected_subject_id,
+        )
+        if value != GENERATE_PROBLEM_ID
+    ]
+    index = visible_labels.index(current) if current in visible_labels else 0
+    next_label = visible_labels[(index + 1) % len(visible_labels)]
     changed = change_problem(
         next_label,
         adapter.session_to_dict(session),
@@ -1041,7 +1153,7 @@ def _demo_prompts(subject_id: str | None, item_label: str | None):
 
 def _demo_intro_markdown(subject_id: str | None, item_label: str | None) -> str:
     adapter = _practice(subject_id)
-    label = item_label if item_label in adapter.item_labels else adapter.default_item_label
+    label = item_label if adapter.supports_item(item_label) else adapter.default_item_label
     return (
         f"Ընտրված է **{adapter.selector_label(label)}**։ Սեղմիր սցենարը, "
         "ապա՝ **Ուղարկել**։"
@@ -1074,7 +1186,7 @@ def sync_active_chat(
 
     selected_subject_id = _normalize_subject_id(subject_id)
     adapter = _practice(selected_subject_id)
-    label = item_label if item_label in adapter.item_labels else adapter.default_item_label
+    label = item_label if adapter.supports_item(item_label) else adapter.default_item_label
     try:
         session = adapter.session_from_dict(session_value)
     except (KeyError, TypeError, ValueError):
@@ -1129,7 +1241,7 @@ def change_subject(
     )
     selection_store = dict(selection_store_value or {})
     old_adapter = _practice(old_subject_id)
-    if current_item_label in old_adapter.item_labels:
+    if old_adapter.supports_item(current_item_label):
         selection_store[old_subject_id] = current_item_label
 
     new_adapter = _practice(new_subject_id)
@@ -1137,7 +1249,7 @@ def change_subject(
         new_subject_id,
         new_adapter.default_item_label,
     )
-    if new_item_label not in new_adapter.item_labels:
+    if not new_adapter.supports_item(new_item_label):
         new_item_label = new_adapter.default_item_label
     selection_store[new_subject_id] = new_item_label
 
@@ -1260,6 +1372,7 @@ with gr.Blocks(title="Հայերեն Սոկրատյան մաթեմատիկայի
                     allow_custom_value=True,
                 )
                 problem_display = gr.Markdown(_problem_markdown(DEFAULT_ITEM_LABEL))
+                generation_status = gr.Markdown("", visible=False)
             with gr.Column(scale=1, elem_classes="progress-card"):
                 progress = gr.Markdown(_progress_markdown(initial_session))
 
@@ -1416,10 +1529,16 @@ with gr.Blocks(title="Հայերեն Սոկրատյան մաթեմատիկայի
         celebration,
         problem_store,
     ]
-    # ``input`` fires for a student's manual selection. Unlike ``change``, it
-    # does not race with the programmatic dropdown update from Next Problem.
-    problem_change_event = problem_selector.input(
-        change_problem,
+    # ``select`` is tied to the learner's click and is not re-fired when this
+    # callback programmatically replaces the sentinel with the generated item.
+    problem_change_event = problem_selector.select(
+        generation_activity,
+        inputs=[problem_selector],
+        outputs=[generation_status],
+        queue=False,
+        show_progress="hidden",
+    ).then(
+        select_or_generate_problem,
         inputs=[
             problem_selector,
             session_state,
@@ -1427,8 +1546,9 @@ with gr.Blocks(title="Հայերեն Սոկրատյան մաթեմատիկայի
             problem_store,
             active_subject_state,
         ],
-        outputs=problem_outputs,
-        trigger_mode="always_last",
+        outputs=[problem_selector, *problem_outputs],
+        trigger_mode="once",
+        show_progress="hidden",
     ).then(
         update_demo_controls,
         inputs=[active_subject_state, problem_selector],
@@ -1442,6 +1562,10 @@ with gr.Blocks(title="Հայերեն Սոկրատյան մաթեմատիկայի
             problem_store,
         ],
         outputs=[chatbot],
+    ).then(
+        clear_generation_activity,
+        outputs=[generation_status],
+        show_progress="hidden",
     )
     reset_event = reset_button.click(
         reset_problem,

@@ -13,6 +13,7 @@ from typing import Any
 
 from dotenv import load_dotenv
 
+from generated_practice import equation_spec, is_generated_problem_id
 from tutor_engine import count_question_sentences
 
 
@@ -106,19 +107,31 @@ class EquationKnowledgeBase:
         self.practice_ids = [str(value) for value in practice_ids]
 
     def exercise(self, exercise_id: str) -> dict[str, Any]:
+        if is_generated_problem_id(exercise_id):
+            return dict(equation_spec(exercise_id).public_exercise)
         try:
             return self._exercises[exercise_id]
         except KeyError as exc:
             raise KeyError(f"Unknown equation exercise: {exercise_id}") from exc
 
     def solution(self, exercise_id: str) -> dict[str, Any]:
+        if is_generated_problem_id(exercise_id):
+            return dict(equation_spec(exercise_id).solution)
         try:
             return self._solutions[exercise_id]
         except KeyError as exc:
             raise KeyError(f"No private equation solution: {exercise_id}") from exc
 
     def hints(self, exercise_id: str) -> list[str]:
+        if is_generated_problem_id(exercise_id):
+            return list(equation_spec(exercise_id).hint_ladder["levels"])
         return list(self._hints[exercise_id])
+
+    def requires_equation_formulation(self, exercise_id: str) -> bool:
+        return bool(
+            self.exercise(exercise_id).get("learner_must_form_equation", False)
+            or exercise_id == "apple_scales"
+        )
 
     def public_context(self, exercise_id: str) -> str:
         exercise = self.exercise(exercise_id)
@@ -126,10 +139,15 @@ class EquationKnowledgeBase:
             f"- {rule['statement_hy']}"
             for rule in self.public.get("rules", [])
         )
-        expression = exercise.get("expression_latex", "")
+        expression = (
+            ""
+            if self.requires_equation_formulation(exercise_id)
+            else exercise.get("expression_latex", "")
+        )
+        expression_line = f"Արտահայտություն՝ {expression}\n" if expression else ""
         return (
             f"Խնդիր՝ {exercise['instruction_hy']}\n"
-            f"Արտահայտություն՝ {expression}\n"
+            f"{expression_line}"
             f"Հանրային կանոններ՝\n{rules}"
         )
 
@@ -164,7 +182,11 @@ class EquationTutorEngine:
         return EquationSession(
             exercise_id=exercise_id,
             item_label=item_label,
-            expression=str(exercise.get("expression_latex", "")),
+            expression=(
+                ""
+                if self.kb.requires_equation_formulation(item_label)
+                else str(exercise.get("expression_latex", ""))
+            ),
         )
 
     def respond(
@@ -203,9 +225,18 @@ class EquationTutorEngine:
         ):
             try:
                 candidate = self._generate_with_gemini(session, message, decision)
+                solution = self.kb.solution(session.item_label)
+                learner_has_equation = any(
+                    self._contains_solution_equation(attempt, solution)
+                    for attempt in session.student_attempts
+                )
                 valid, reason = self._validate_candidate(
                     candidate,
-                    self.kb.solution(session.item_label),
+                    solution,
+                    forbid_solution_equation=(
+                        self.kb.requires_equation_formulation(session.item_label)
+                        and not learner_has_equation
+                    ),
                 )
                 if valid:
                     text = candidate
@@ -215,7 +246,10 @@ class EquationTutorEngine:
                 else:
                     text = decision.safe_response
                     source = "deterministic_fallback"
-                    leakage_blocked = reason == "answer_leakage"
+                    leakage_blocked = reason in {
+                        "answer_leakage",
+                        "equation_leakage",
+                    }
                     error = reason
             except Exception as exc:
                 text = decision.safe_response
@@ -310,7 +344,7 @@ class EquationTutorEngine:
         attempt = self._normalize_equation(message)
         if attempt in reasoning[:-1]:
             index = reasoning.index(attempt)
-            if session.item_label == "apple_scales" and index == 0:
+            if self.kb.requires_equation_formulation(session.item_label) and index == 0:
                 next_hint = min(2, len(hints) - 1)
             elif index == 0:
                 next_hint = 0
@@ -406,11 +440,81 @@ class EquationTutorEngine:
         value = value.replace(" ", "").replace("{", "").replace("}", "")
         return value.strip("։.!?")
 
+    @staticmethod
+    def _linear_side(value: str) -> tuple[Fraction, Fraction] | None:
+        """Parse a small linear expression as (x coefficient, constant)."""
+
+        expression = str(value or "").replace("(x)", "x").replace("*x", "x")
+        expression = re.sub(
+            r"x\*([-+]?\d+(?:\.\d+|/\d+)?)",
+            r"\1x",
+            expression,
+        )
+        expression = expression.strip("()")
+        if not expression:
+            return None
+        terms = re.findall(r"[+-]?[^+-]+", expression)
+        if not terms or "".join(terms) != expression:
+            return None
+        coefficient = Fraction(0)
+        constant = Fraction(0)
+        try:
+            for term in terms:
+                if term.endswith("x"):
+                    raw = term[:-1]
+                    if raw in {"", "+"}:
+                        coefficient += 1
+                    elif raw == "-":
+                        coefficient -= 1
+                    else:
+                        coefficient += Fraction(raw.strip("()"))
+                else:
+                    constant += Fraction(term.strip("()"))
+        except (ValueError, ZeroDivisionError):
+            return None
+        return coefficient, constant
+
+    @classmethod
+    def _linear_equations(
+        cls,
+        text: str,
+    ) -> list[tuple[Fraction, Fraction]]:
+        normalized = cls._normalize_equation(text)
+        equations = []
+        for match in re.finditer(
+            r"(?<![0-9a-z])([-+0-9x*/.()]+)=([-+0-9x*/.()]+)",
+            normalized,
+        ):
+            left = cls._linear_side(match.group(1))
+            right = cls._linear_side(match.group(2))
+            if left is None or right is None:
+                continue
+            signature = (left[0] - right[0], left[1] - right[1])
+            if signature != (0, 0):
+                equations.append(signature)
+        return equations
+
+    @classmethod
+    def _contains_solution_equation(
+        cls,
+        text: str,
+        solution: dict[str, Any],
+    ) -> bool:
+        expected_equations = cls._linear_equations(
+            str(solution.get("equation_latex", ""))
+        )
+        candidate_equations = cls._linear_equations(text)
+        for expected_a, expected_b in expected_equations:
+            for candidate_a, candidate_b in candidate_equations:
+                if expected_a * candidate_b == candidate_a * expected_b:
+                    return True
+        return False
+
     @classmethod
     def _extract_x_value(cls, text: str) -> Fraction | None:
         normalized = cls._normalize_equation(text)
         match = re.search(
-            r"(?<![0-9-])x=\(?([-+]?\d+(?:/\d+)?)\)?$",
+            r"(?<![0-9-])x=\(?([-+]?\d+(?:\.\d+|/\d+)?)\)?$",
             normalized,
         )
         if not match:
@@ -499,8 +603,71 @@ class EquationTutorEngine:
         text: str,
         solution: dict[str, Any],
     ) -> bool:
+        expected = Fraction(str(solution["answer_value"]))
         proposed = cls._extract_x_value(text)
-        return proposed is not None and proposed == Fraction(str(solution["answer_value"]))
+        if proposed is not None and proposed == expected:
+            return True
+
+        raw = str(text or "").lower().replace(",", ".")
+        raw = re.sub(
+            r"([-+]?\d+)\s*\\frac\{(\d+)\}\{(\d+)\}",
+            r"\1 \2/\3",
+            raw,
+        )
+        vulgar_fractions = {
+            "½": " 1/2",
+            "⅓": " 1/3",
+            "⅔": " 2/3",
+            "¼": " 1/4",
+            "¾": " 3/4",
+            "⅕": " 1/5",
+            "⅖": " 2/5",
+            "⅗": " 3/5",
+            "⅘": " 4/5",
+        }
+        for symbol, replacement in vulgar_fractions.items():
+            raw = raw.replace(symbol, replacement)
+        mixed_pattern = re.compile(
+            r"(?:x\s*=|x-ը\w*|արմատ\w*|պատասխան\w*|լուծում\w*|"
+            r"x-ի\s*արժեք\w*)"
+            r"[^0-9+-]{0,40}([-+]?\d+)\s+(\d+)\s*/\s*(\d+)"
+        )
+        for match in mixed_pattern.finditer(raw):
+            whole, numerator, denominator = map(int, match.groups())
+            sign = -1 if whole < 0 else 1
+            try:
+                value = Fraction(whole) + sign * Fraction(numerator, denominator)
+            except ZeroDivisionError:
+                continue
+            if value == expected:
+                return True
+
+        normalized = cls._normalize_equation(raw)
+        contexts = re.finditer(
+            r"(?:x=|x-ը[^0-9+-]{0,40}|արմատ[^0-9+-]{0,40}|"
+            r"պատասխան[^0-9+-]{0,40}|լուծում[^0-9+-]{0,40}|"
+            r"x-իարժեք[^0-9+-]{0,40})"
+            r"\(?([-+]?\d+(?:\.\d+|/\d+)?)\)?(?![0-9/])",
+            normalized,
+        )
+        for match in contexts:
+            try:
+                if Fraction(match.group(1)) == expected:
+                    return True
+            except (ValueError, ZeroDivisionError):
+                continue
+
+        for match in re.finditer(
+            r"x=\(([-+]?\d+)\+(\d+)/(\d+)\)",
+            normalized,
+        ):
+            whole, numerator, denominator = map(int, match.groups())
+            try:
+                if Fraction(whole) + Fraction(numerator, denominator) == expected:
+                    return True
+            except ZeroDivisionError:
+                continue
+        return False
 
     def _generate_with_gemini(
         self,
@@ -555,11 +722,18 @@ class EquationTutorEngine:
         cls,
         candidate: str,
         solution: dict[str, Any],
+        *,
+        forbid_solution_equation: bool = False,
     ) -> tuple[bool, str | None]:
         if not candidate:
             return False, "empty_response"
         if cls._contains_final_answer(candidate, solution):
             return False, "answer_leakage"
+        if forbid_solution_equation and cls._contains_solution_equation(
+            candidate,
+            solution,
+        ):
+            return False, "equation_leakage"
         if sum("\u0530" <= char <= "\u058f" for char in candidate) < 3:
             return False, "not_armenian"
         if len(candidate) > 500:

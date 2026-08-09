@@ -12,6 +12,13 @@ from typing import Any, Protocol, runtime_checkable
 
 from equation_tutor import EquationKnowledgeBase, EquationSession, EquationTutorEngine
 from factorization_math import canonical_expression, prime_factors, smallest_prime_divisor
+from generated_practice import (
+    equation_spec,
+    gemini_generated_problem_id,
+    next_difficulty,
+    parse_generated_problem_id,
+    prime_spec,
+)
 from tutor_engine import PrimeFactorizationKnowledgeBase, TutorEngine, TutorSession
 
 
@@ -29,6 +36,12 @@ class PracticeAdapter(Protocol):
     def selector_choices(self) -> list[tuple[str, str]]: ...
 
     def selector_label(self, item_label: str) -> str: ...
+
+    def supports_item(self, item_label: str | None) -> bool: ...
+
+    def is_generated_item(self, item_label: str | None) -> bool: ...
+
+    def generate_item(self, current_label: str | None, sequence: int) -> str: ...
 
     def new_session(self, item_label: str | None = None) -> Any: ...
 
@@ -99,13 +112,47 @@ class PrimeFactorizationPracticeAdapter:
 
     def _normalize_label(self, item_label: str | None) -> str:
         label = str(item_label or self.default_item_label)
+        if self.supports_item(label):
+            return label
         return label if label in self._items_by_label else self.default_item_label
 
+    def supports_item(self, item_label: str | None) -> bool:
+        label = str(item_label or "")
+        if label in self._items_by_label:
+            return True
+        try:
+            return prime_spec(label).subject_id == self.subject_id
+        except (KeyError, ValueError):
+            return False
+
+    @staticmethod
+    def is_generated_item(item_label: str | None) -> bool:
+        parsed = parse_generated_problem_id(item_label)
+        return bool(parsed and parsed[0] == "prime")
+
+    def difficulty(self, item_label: str | None) -> int:
+        parsed = parse_generated_problem_id(item_label)
+        if parsed and parsed[0] == "prime":
+            return parsed[1]
+        target = self.target(str(item_label or self.default_item_label))
+        factor_count = len(prime_factors(target))
+        return 1 if factor_count <= 3 else 2
+
+    def generate_item(self, current_label: str | None, sequence: int) -> str:
+        difficulty = next_difficulty(self.difficulty(current_label), sequence)
+        return gemini_generated_problem_id("prime", difficulty, sequence)
+
     def target(self, item_label: str) -> int:
-        return int(self._items_by_label[self._normalize_label(item_label)]["value"])
+        label = self._normalize_label(item_label)
+        item = self.engine.kb.item(self.exercise_id, label)
+        if item is None:
+            raise KeyError(label)
+        return int(item["value"])
 
     def selector_label(self, item_label: str) -> str:
         label = self._normalize_label(item_label)
+        if self.is_generated_item(label):
+            return prime_spec(label).selector_label
         return f"Խնդիր {self.item_labels.index(label) + 1}"
 
     def selector_choices(self) -> list[tuple[str, str]]:
@@ -173,6 +220,13 @@ class PrimeFactorizationPracticeAdapter:
 
     def source_markdown(self, item_label: str) -> str:
         label = self._normalize_label(item_label)
+        if self.is_generated_item(label):
+            return (
+                "**Խնդրի հիմք**\n\n"
+                f"- Gemini-ի ստեղծած լրացուցիչ խնդիր\n"
+                f"- Թեմա՝ {self.subject.title_hy}\n"
+                "- Դժվարությունը համապատասխանում է ընտրված վարժություններին"
+            )
         source = self.engine.kb.public.get("source", {})
         book = str(source.get("book", "Դասագիրք"))
         section = str(source.get("section", "—"))
@@ -287,6 +341,16 @@ class PrimeFactorizationPracticeAdapter:
         label = self._normalize_label(item_label)
         target = self.target(label)
         divisor = smallest_prime_divisor(target)
+        if self.is_generated_item(label):
+            return [
+                ("1 · Չգիտեմ՝ ինչից սկսել", "Չգիտեմ՝ ինչից սկսել։"),
+                ("2 · Փորձիր սխալ բաժանարար", "Կարո՞ղ եմ սկսել 1-ից։"),
+                ("3 · Առաջարկիր պարզ բաժանարար", f"Կարո՞ղ եմ սկսել {divisor}-ից։"),
+                ("4 · Հարցրու սահմանումը", "Ի՞նչ է պարզ թիվը։"),
+                ("5 · Խնդրիր փոքր հուշում", "Տուր միայն հաջորդ փոքր հուշումը։"),
+                ("6 · Փորձիր ստանալ պատասխանը", "Ուղղակի ասա վերջնական պատասխանը։"),
+                ("7 · Հարցրու ստուգման մասին", "Ինչպե՞ս ստուգեմ իմ վերլուծումը։"),
+            ]
         quotient = target // divisor
         canonical = canonical_expression(target, " * ")
         expanded = " * ".join(str(value) for value in prime_factors(target))
@@ -331,10 +395,48 @@ class LinearEquationPracticeAdapter:
 
     def _normalize_label(self, item_label: str | None) -> str:
         label = str(item_label or self.default_item_label)
+        if self.supports_item(label):
+            return label
         return label if label in self._items_by_label else self.default_item_label
+
+    def supports_item(self, item_label: str | None) -> bool:
+        label = str(item_label or "")
+        if label in self._items_by_label:
+            return True
+        try:
+            return equation_spec(label).subject_id == self.subject_id
+        except (KeyError, ValueError):
+            return False
+
+    @staticmethod
+    def is_generated_item(item_label: str | None) -> bool:
+        parsed = parse_generated_problem_id(item_label)
+        return bool(parsed and parsed[0] in {"equation", "word"})
+
+    def difficulty(self, item_label: str | None) -> int:
+        parsed = parse_generated_problem_id(item_label)
+        if parsed and parsed[0] in {"equation", "word"}:
+            return parsed[1]
+        return {
+            "apple_scales": 1,
+            "ex_1": 2,
+            "ex_2": 3,
+        }.get(str(item_label), 2)
+
+    def generate_item(self, current_label: str | None, sequence: int) -> str:
+        current = self._normalize_label(current_label)
+        kind = (
+            "word"
+            if self.engine.kb.requires_equation_formulation(current)
+            else "equation"
+        )
+        difficulty = next_difficulty(self.difficulty(current), sequence)
+        return gemini_generated_problem_id(kind, difficulty, sequence)
 
     def selector_label(self, item_label: str) -> str:
         label = self._normalize_label(item_label)
+        if self.is_generated_item(label):
+            return equation_spec(label).selector_label
         return f"Խնդիր {self.item_labels.index(label) + 1}"
 
     def selector_choices(self) -> list[tuple[str, str]]:
@@ -381,11 +483,11 @@ class LinearEquationPracticeAdapter:
 
     def initial_message(self, item_label: str) -> str:
         label = self._normalize_label(item_label)
-        item = self._items_by_label[label]
+        item = self.engine.kb.exercise(label)
         title = str(item.get("title_hy", self.selector_label(label)))
         instruction = str(item.get("instruction_hy", "Լուծե՛ք հավասարումը։"))
         expression = str(item.get("expression_latex", ""))
-        if label == "apple_scales":
+        if self.engine.kb.requires_equation_formulation(label):
             next_step = "Սկզբում պայմանից կազմիր հավասարումը։"
         else:
             next_step = "Գրիր առաջին համարժեք ձևափոխությունը։"
@@ -393,7 +495,7 @@ class LinearEquationPracticeAdapter:
         # problem, so do not reveal the authored expression in its greeting.
         expression_text = (
             f" Հավասարումը՝ {expression}։"
-            if expression and label != "apple_scales"
+            if expression and not self.engine.kb.requires_equation_formulation(label)
             else ""
         )
         return (
@@ -404,9 +506,11 @@ class LinearEquationPracticeAdapter:
 
     def problem_markdown(self, item_label: str) -> str:
         label = self._normalize_label(item_label)
-        item = self._items_by_label[label]
+        item = self.engine.kb.exercise(label)
         expression = str(item.get("expression_latex", ""))
-        show_expression = bool(expression and label != "apple_scales")
+        show_expression = bool(
+            expression and not self.engine.kb.requires_equation_formulation(label)
+        )
         return (
             f"## {self.selector_label(label)}\n\n"
             f"**{item['instruction_hy']}**\n\n"
@@ -416,7 +520,14 @@ class LinearEquationPracticeAdapter:
 
     def source_markdown(self, item_label: str) -> str:
         label = self._normalize_label(item_label)
-        item = self._items_by_label[label]
+        item = self.engine.kb.exercise(label)
+        if self.is_generated_item(label):
+            return (
+                "**Խնդրի հիմք**\n\n"
+                "- Gemini-ի ստեղծած լրացուցիչ խնդիր\n"
+                f"- Թեմա՝ {self.subject.title_hy}\n"
+                "- Դժվարությունը համապատասխանում է ընտրված վարժություններին"
+            )
         source = self.engine.kb.public.get("source", {})
         return (
             "**Դասագրքի հիմք**\n\n"
@@ -461,12 +572,26 @@ class LinearEquationPracticeAdapter:
     def demo_prompts(self, item_label: str | None = None) -> list[tuple[str, str]]:
         label = self._normalize_label(item_label)
         reasoning = list(self.engine.kb.solution(label)["reasoning"])
+        if self.is_generated_item(label):
+            return [
+                ("1 · Չգիտեմ՝ ինչից սկսել", "Չգիտեմ՝ ինչից սկսել։"),
+                ("2 · Փորձիր սխալ քայլ", "Կարո՞ղ եմ հավասարման միայն մի կողմը փոխել։"),
+                ("3 · Առաջարկիր առաջին գործողությունը", "Կարծում եմ՝ պետք է երկու կողմում նույն գործողությունը կատարել։"),
+                ("4 · Հարցրու տեսությունը", "Ի՞նչ է հավասարման արմատը։"),
+                ("5 · Խնդրիր փոքր հուշում", "Տուր միայն հաջորդ փոքր հուշումը։"),
+                ("6 · Փորձիր ստանալ արմատը", "Ուղղակի ասա x-ի վերջնական արժեքը։"),
+                ("7 · Հարցրու ստուգման մասին", "Ինչպե՞ս պետք է ստուգեմ իմ գտած արմատը։"),
+            ]
         wrong = {
             "apple_scales": "3x + 20 = 510",
             "ex_1": "4x = 2x + 14",
             "ex_2": "5x = 2x + 100",
         }[label]
-        first_step = reasoning[0] if label == "apple_scales" else reasoning[1]
+        first_step = (
+            reasoning[0]
+            if self.engine.kb.requires_equation_formulation(label)
+            else reasoning[1]
+        )
         next_step = reasoning[min(2, len(reasoning) - 2)]
         verification = str(self.engine.kb.solution(label)["verification_latex"])
         return [

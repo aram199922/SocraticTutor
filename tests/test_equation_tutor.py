@@ -263,7 +263,7 @@ class EquationTutorTests(unittest.TestCase):
         self.assertEqual(update["value"], "ex_1")
         self.assertEqual(
             [choice[1] for choice in update["choices"]],
-            ["apple_scales", "ex_1", "ex_2"],
+            ["apple_scales", "ex_1", "ex_2", "__generate_problem__"],
         )
 
         config = app.demo.get_config_file()

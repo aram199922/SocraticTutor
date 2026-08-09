@@ -19,6 +19,7 @@ from factorization_math import (
     prime_factors,
     smallest_prime_divisor,
 )
+from generated_practice import is_generated_problem_id, prime_spec
 from leakage_guard import check_answer_leakage, contains_equivalent_answer
 
 
@@ -103,12 +104,19 @@ class PrimeFactorizationKnowledgeBase:
         exercise = self.exercise(exercise_id)
         if item_label is None:
             return None
+        if exercise_id == DEFAULT_EXERCISE_ID and is_generated_problem_id(item_label):
+            return dict(prime_spec(item_label).public_exercise)
         for item in exercise.get("items", []):
             if item.get("label") == item_label:
                 return item
         raise KeyError(f"Unknown item: {exercise_id}{item_label}")
 
     def private_answer(self, exercise_id: str, item_label: str | None) -> str:
+        if (
+            exercise_id == DEFAULT_EXERCISE_ID
+            and is_generated_problem_id(item_label)
+        ):
+            return str(prime_spec(str(item_label)).solution["answer_latex"])
         for solution in self.private["solutions"]:
             if solution["exercise_id"] != exercise_id:
                 continue
@@ -122,6 +130,11 @@ class PrimeFactorizationKnowledgeBase:
         raise KeyError(f"No private answer for {exercise_id}{item_label or ''}")
 
     def hint_ladder(self, exercise_id: str, item_label: str | None) -> list[str]:
+        if (
+            exercise_id == DEFAULT_EXERCISE_ID
+            and is_generated_problem_id(item_label)
+        ):
+            return list(prime_spec(str(item_label)).hint_ladder["levels"])
         exercise_fallback: list[str] | None = None
         for ladder in self.private["hint_ladders"]:
             if ladder["exercise_id"] != exercise_id:
